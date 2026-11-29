@@ -9,16 +9,16 @@ from openai import OpenAIError
 
 from implementations.refund.execution import RefundExecution
 from interfaces.refund.decision import Decide
-from interfaces.refund.preference import ManagePreferences
 from model.refund.flow import OrderFlowNode, OrderState, OrderTurn, PolicyStep
-from model.refund.status import ConversationIntent, OrderGoal
 from utils.checkpoint import thread_config
-from workflows.refund_nodes import InvestigateOrder, SearchPolicy, create_investigation_nodes, investigation_failure
+from workflows.refund_nodes import (
+    DetailForStatusReply, InvestigateOrder, SearchPolicy, create_investigation_nodes, investigation_failure,
+)
 
 RefundGraph = CompiledStateGraph[OrderState, None, OrderTurn, OrderState]
 
 
-# 按固定节点名称和条件边装配退款调查图，可由调用方传入 checkpoint 存储。
+# 按固定节点和条件边装配退款调查图。生成订单状态答复时向 Host 取得本轮详略。
 def build_graph(
     decide: Decide,
     investigate: InvestigateOrder,
@@ -28,11 +28,11 @@ def build_graph(
     search: SearchPolicy,
     refund: RefundExecution | None = None,
     is_live: Callable[[str], bool] | None = None,
-    preferences: ManagePreferences | None = None,
+    detail_for_status_reply: DetailForStatusReply | None = None,
 ) -> RefundGraph:
 
     # region 创建退款调查节点和流程图
-    nodes = create_investigation_nodes(decide, investigate, emit, search, refund, is_live, preferences)
+    nodes = create_investigation_nodes(decide, investigate, emit, search, refund, is_live, detail_for_status_reply)
     graph = StateGraph(OrderState, input_schema=OrderTurn)
     # endregion
 
@@ -77,56 +77,7 @@ def build_graph(
 
     # region 连接意图识别、调查执行和重规划节点
     graph.add_edge(START, OrderFlowNode.INTENT.value)
-    # 按显式命令和订单答复需要，进入偏好节点或直接继续调查。
-    def after_intent(state: OrderState) -> str:
-
-        # region 显式偏好命令独立于业务答复执行
-        decision = state.decision
-        if decision is None:
-            return END
-        if decision.memory_request is not None:
-            return OrderFlowNode.PREFERENCES.value
-        # endregion
-
-        # region 无显式命令时，仅在准备订单状态答复时获取详略
-        if state.reply is not None:
-            return END
-        if (
-            # 本轮查询订单状态。
-            decision.intent is ConversationIntent.ORDER_QUESTION
-            # 退款资格咨询不使用订单状态排版。
-            and decision.order_goal is not OrderGoal.ELIGIBILITY
-            # 当前订单答复需要准备表达方式。
-            and (
-                # 已配置长期偏好持久化。
-                preferences is not None
-                # 或已识别当前消费者的临时要求。
-                or decision.temporary_detail is not None
-            )
-        ):
-            return OrderFlowNode.PREFERENCES.value
-        return OrderFlowNode.PLAN.value
-        # endregion
-
-    # 偏好命令可单独完成，也可与任何业务答复在同轮返回。
-    def after_preferences(state: OrderState) -> str:
-
-        # region 纯偏好命令和已有答复的路径到达终点，其他路径继续调查
-        assert state.decision is not None
-        if (
-            # 意图已产生直接业务答复。
-            state.reply is not None
-            # 本轮只管理长期偏好。
-            or state.decision.intent is ConversationIntent.MEMORY_REQUEST
-        ):
-            return END
-        return OrderFlowNode.PLAN.value
-        # endregion
-
-    graph.add_conditional_edges(OrderFlowNode.INTENT.value, after_intent, [
-        END, OrderFlowNode.PREFERENCES.value, OrderFlowNode.PLAN.value,
-    ])
-    graph.add_conditional_edges(OrderFlowNode.PREFERENCES.value, after_preferences, [END, OrderFlowNode.PLAN.value])
+    connect_or_finish(OrderFlowNode.INTENT, OrderFlowNode.PLAN)
     connect_or_finish(OrderFlowNode.PLAN, OrderFlowNode.EXECUTE)
     graph.add_edge(OrderFlowNode.EXECUTE.value, OrderFlowNode.OBSERVE.value)
     connect_or_finish(OrderFlowNode.OBSERVE, OrderFlowNode.REPLAN)

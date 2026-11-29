@@ -52,6 +52,7 @@ class RefundTables:
     DISPATCHES: Final = "refund_dispatches"  # Host 保存的授权和提交状态。
     SESSIONS: Final = "conversation_sessions"  # 会话归属。
     MESSAGES: Final = "conversation_messages"  # 授权来源原文。
+    PREFERENCE_FOLLOW_UPS: Final = "conversation_preference_follow_ups"  # 助手已提出的偏好待办。
     SUMMARIES: Final = "conversation_summaries"  # 按退款会话保存的历史摘要。
 
 

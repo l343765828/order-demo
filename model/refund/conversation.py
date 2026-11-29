@@ -7,6 +7,7 @@ from pydantic import Field
 from config.limits import RefundLimits
 from model.base import StrictModel
 from model.refund.flow import ExchangeMessage
+from model.refund.preference import PreferenceFollowUp
 from model.refund.submission import RefundIdentifier
 
 
@@ -36,3 +37,11 @@ class ConversationMessageRecord(ExchangeMessage):
 class ConversationSequenceRow(StrictModel):
     # 最末原文的序号，空会话取 0。
     last_sequence: int = Field(ge=0)
+
+
+# 表示一条助手消息关联的偏好待办记录。
+class PreferenceFollowUpRecord(PreferenceFollowUp):
+    # 待办所属会话，只由已校验归属的会话读取。
+    session_id: RefundIdentifier
+    # 提出问题的助手回复在会话中的序号。
+    sequence: int = Field(gt=0)

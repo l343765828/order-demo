@@ -4,11 +4,8 @@ import json
 import re
 from collections.abc import Callable
 
-from openai import OpenAIError
-
 from config.limits import RefundLimits
 from implementations.refund.intent_prompt import INTENT_PROMPT
-from implementations.refund.preference_intent import parse_preference_intent
 from interfaces.refund.decision import Decide
 from model.refund.flow import ConversationDecision, ExchangeMessage
 from model.refund.intent import IntentDecision, IntentResolution
@@ -16,6 +13,8 @@ from model.refund.status import (
     ConversationIntent, ConversationRole, IntentEvent, OrderGoal, OrderIdExtractionStatus, PolicyRequest,
 )
 
+PREFERENCE_GUIDANCE = "可以查看本人的长期偏好，或明确要求记住、修改、删除订单状态答复的详略。"
+ORDER_STATUS_NUMBER_REQUIRED = "请提供一个要查询的演示订单编号。"
 ORDER_NUMBER = re.compile(r"(?<![A-Za-z0-9-])DEMO-[A-Za-z0-9-]+", re.IGNORECASE)
 _REFUND_ORDER_LABEL = r"(?:(?:这笔\s*)?(?:订单(?:编号|号)?|编号)\s*(?:是|为)?\s*[：:]?\s*)"
 _DIRECT_REFUND = re.compile(
@@ -74,16 +73,20 @@ _REFUND_ORDER_TOPIC = re.compile(rf"(?:^|[。；;！？!?\n，,])\s*(?:关于\s*
 _REFUND_ORDER_BEFORE_REQUEST = re.compile(r"\s*[，,：:]?\s*")
 
 
-# 识别当前消息意图，返回已核对的查单目标、补号问题或直接回复。
+# 识别意图并返回已核对的查单目标、补号问题或直接答复。
+# business_text 由 Host 分离偏好内容后传入，留空时读取本轮消费者原文。
 def resolve_intent(
     history: list[ExchangeMessage],
     pending: str | None,
     decide: Decide,
     emit: Callable[..., None],
+    *,
+    business_text: str = "",
+    status_order_id: str | None = None,
 ) -> IntentResolution:
 
     # region 读取最新消费者消息并初始化意图结果
-    current = history[-1].content
+    current = business_text or history[-1].content
     resolution = IntentResolution(question=current)
     # endregion
 
@@ -91,12 +94,6 @@ def resolve_intent(
     if sum(len(m.content) for m in history) > RefundLimits.MAX_CONVERSATION_HISTORY_CHARS:
         resolution.reply = "当前会话内容过长，请开启新会话后再试。"
         return resolution
-    # endregion
-
-    # region 从本轮原文提取明确的偏好命令和独立业务请求
-    preferences = parse_preference_intent(current)
-    current = preferences.business_text
-    resolution.question = current
     # endregion
 
     # region 应用本轮快速路径或调用模型识别意图和订单号
@@ -107,8 +104,15 @@ def resolve_intent(
     direct_refund = _direct_refund_order(command)
     if not current:
 
-        # region 纯偏好请求或临时详略没有业务调查目标
+        # region 无业务文字时提供偏好管理用法
         decision = ConversationDecision(intent=ConversationIntent.MEMORY_REQUEST, order_id=None)
+        # endregion
+
+    elif status_order_id is not None:
+
+        # region Host 已从本轮补号确定本人订单状态查询的唯一目标
+        decision = ConversationDecision(intent=ConversationIntent.ORDER_QUESTION, order_id=status_order_id,
+                                        order_goal=OrderGoal.STATUS)
         # endregion
 
     elif (
@@ -152,43 +156,26 @@ def resolve_intent(
                 ensure_ascii=False,
             ),
         )
-        try:
-            selected = decide(IntentDecision, prompt)
-        except (ValueError, OpenAIError):
+        selected = decide(IntentDecision, prompt)
+        # endregion
 
-            # region 业务识别失败时保留已明确解析的独立偏好命令
-            if preferences.command is None:
+        # region 单独记录模型提取结果并转入既有业务决定格式
+        extraction_status = selected.order_id_status
+        emit(IntentEvent.ORDER_ID_EXTRACTION.value, status=extraction_status.value,
+             order_id=selected.order_id, evidence=selected.order_id_evidence)
+        decision = _policy_intent(current, selected)
+        continuing_eligibility = selected.continues_eligibility_question
+        if (
+            # 模型确认本轮是在补充原资格咨询的编号。
+            continuing_eligibility
+            # 当前会话确有一条仍待补号的原问题。
+            and pending is not None
+            # 本轮只是补号，未开启新的政策调查。
+            and decision.policy_request is None
+        ):
 
-                # region 没有可独立处理的偏好命令时使用原有流程降级
-                raise
-                # endregion
-
-            decision = ConversationDecision(intent=ConversationIntent.UNCLEAR, order_id=None)
-            resolution.eligibility_question = pending
-            resolution.reply = "本轮未能识别业务请求，请稍后再试。"
-            # endregion
-
-        else:
-
-            # region 单独记录模型提取结果并转入既有业务决定格式
-            extraction_status = selected.order_id_status
-            emit(IntentEvent.ORDER_ID_EXTRACTION.value, status=extraction_status.value,
-                 order_id=selected.order_id, evidence=selected.order_id_evidence)
-            decision = _policy_intent(current, selected)
-            continuing_eligibility = selected.continues_eligibility_question
-            if (
-                # 模型确认本轮是在补充原资格咨询的编号。
-                continuing_eligibility
-                # 当前会话确有一条仍待补号的原问题。
-                and pending is not None
-                # 本轮只是补号，未开启新的政策调查。
-                and decision.policy_request is None
-            ):
-
-                # region 用已保存的问题接续资格咨询
-                resolution.question = pending
-                # endregion
-
+            # region 用已保存的问题接续资格咨询
+            resolution.question = pending
             # endregion
 
         # endregion
@@ -196,13 +183,11 @@ def resolve_intent(
     # endregion
 
     # region 记录本轮意图并更新识别结果
-    decision.memory_request = preferences.command
-    decision.temporary_detail = preferences.temporary_detail
     emit(IntentEvent.DECISION.value, decision=decision.model_dump())
     resolution.decision = decision
     if resolution.reply is not None:
 
-        # region 已生成业务识别失败提示时直接交给固定偏好节点
+        # region 明确办理指令缺少订单号时直接返回补号要求
         return resolution
         # endregion
 
@@ -212,10 +197,9 @@ def resolve_intent(
     match decision.intent:
         case ConversationIntent.MEMORY_REQUEST:
 
-            # region 纯偏好命令不启动调查，无法识别操作时说明可维护的范围
+            # region 模型识别为偏好问题时说明可维护的范围并保留待补号问题
             resolution.eligibility_question = pending
-            if decision.memory_request is None:
-                resolution.reply = "可以查看本人的长期偏好，或明确要求记住、修改、删除订单状态答复的详略。"
+            resolution.reply = PREFERENCE_GUIDANCE
             return resolution
             # endregion
 
@@ -325,7 +309,8 @@ def resolve_intent(
             else:
 
                 # region 查订单状态缺号时要求提供本轮编号
-                resolution.reply = "请提供一个要查询的演示订单编号。"
+                resolution.status_number_required = True
+                resolution.reply = ORDER_STATUS_NUMBER_REQUIRED
                 # endregion
 
             # endregion

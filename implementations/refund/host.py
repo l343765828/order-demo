@@ -9,14 +9,21 @@ from config.demo import CONSUMER_ID
 from implementations.refund.conversations import MySQLConversationService
 from implementations.refund.decision import QwenDecider
 from implementations.refund.execution import RefundExecution
+from implementations.refund.intent import PREFERENCE_GUIDANCE
 from implementations.refund.investigation import execute_order
+from implementations.refund.preference_intent import preference_confirmation, resolve_preference_turn
 from implementations.refund.preferences import preference_reply
 from interfaces.refund.preference import ManagePreferences
 from interfaces.refund.storage import RefundDispatchService
+from model.orders.status import OrderQueryStatus
 from model.policy.status import PolicySearchMode
 from model.refund.flow import ExchangeMessage, InvestigationStep, OrderToolEvent, OrderTurn, PolicyStep, PolicyToolEvent
+from model.refund.preference import (
+    ListPreferences, PreferenceAction, PreferenceEvent, PreferenceFollowUp, PreferenceFollowUpStage, PreferenceIntent,
+    PreferenceResult, PreferenceStatus, ResponseDetail,
+)
 from model.refund.submission import RefundTurnSource
-from model.refund.status import ConversationRole
+from model.refund.status import ConversationIntent, ConversationRole, OrderGoal
 from utils.events import log_event
 from utils.qwen_client import create_qwen_client
 from workflows.refund import build_graph, load_refund_state, run_refund_turn
@@ -34,6 +41,9 @@ def run_cli(
     session_id = args.session or conversations.create(CONSUMER_ID)
     trace_id: str | None = None
     live_trace: str | None = None
+    preference: PreferenceIntent
+    preference_result: PreferenceResult | None
+    requested_detail: ResponseDetail | None
     # endregion
 
     # region 绑定调查和日志回调并构建退款流程
@@ -67,9 +77,47 @@ def run_cli(
         return candidate_trace == live_trace
         # endregion
 
-    graph = build_graph(QwenDecider(model, emit), investigate, emit, saver, search=search,
+    # 按 candidate_trace 核对活跃轮次并选取本人订单状态答复详略，返回 None 时采用默认格式。
+    def detail_for_status_reply(candidate_trace: str) -> ResponseDetail | None:
+
+        # region 核对请求来自正在处理的新输入
+        if not is_live(candidate_trace):
+
+            # region 历史轮次采用默认详略
+            return None
+            # endregion
+
+        # endregion
+
+        # region 采用临时要求或显式命令取得的当前值，必要时查库
+        if requested_detail is not None:
+
+            # region 本轮明确指定的临时详略优先使用
+            return requested_detail
+            # endregion
+
+        if (
+            # 本轮未显式管理偏好，尚未取得当前值。
+            preference_result is None
+            or (
+                # 本轮显式变更长期偏好的结果未确认。
+                preference_result.status is PreferenceStatus.FAILED
+                # 显式查看失败时沿用该结果，避免重复读取。
+                and not isinstance(preference.command, ListPreferences)
+            )
+        ):
+
+            # region 未取得当前值或写入失败时读取偏好，读不到时使用默认详略
+            return preferences(ListPreferences(action=PreferenceAction.LIST)).detail
+            # endregion
+
+        return preference_result.detail
+        # endregion
+
+    decide = QwenDecider(model, emit)
+    graph = build_graph(decide, investigate, emit, saver, search=search,
                         refund=RefundExecution(dispatches, settings, emit), is_live=is_live,
-                        preferences=preferences)
+                        detail_for_status_reply=detail_for_status_reply)
     # endregion
 
     # region 校验会话归属，恢复历史和检查点并显示会话编号
@@ -102,29 +150,123 @@ def run_cli(
 
         if message.strip():
 
-            # region 收到非空消息时保存原文、运行调查并记录和展示回复
+            # region 核对归属并在会话锁内保存原文、处理请求和记录答复
             with conversations.open(session_id, CONSUMER_ID) as conversation:
                 trace_id = str(uuid4())
                 sequence = conversation.append(ExchangeMessage(role=ConversationRole.USER, content=message))
-                turn = OrderTurn(history=conversation.history(), trace_id=trace_id, refund_source=RefundTurnSource(
-                    consumer_id=CONSUMER_ID, session_id=session_id, source_message_sequence=sequence,
-                ))
-                live_trace = trace_id
-                try:
-                    state = run_refund_turn(graph, session_id, turn)
-                finally:
-                    live_trace = None
-                reply = state.reply
-                if state.preference_result is not None:
 
-                    # region 合并业务答复和独立的真实偏好操作结果
-                    assert state.decision is not None and state.decision.memory_request is not None
-                    outcome = preference_reply(state.decision.memory_request, state.preference_result)
-                    reply = f"{reply}\n{outcome}" if reply else outcome
+                # region 仅接续当前消息紧邻的同会话待办，并执行本轮明确的偏好命令
+                previous = conversation.preference_follow_up(sequence - 1) if sequence > 1 else None
+                preference = resolve_preference_turn(message, previous, decide)
+                requested_detail = preference.temporary_detail or preference.habit_detail
+                command = preference.command
+                preference_result = None
+                follow_up = preference.repeated_follow_up
+                confirm_detail = None
+                outcome = None
+                reply: str | None
+                if command is not None:
+
+                    # region 当前消息有显式命令时执行并记录偏好操作的真实回执
+                    preference_result = preferences(command)
+                    emit(PreferenceEvent.RESULT.value, action=command.action.value,
+                         result=preference_result.model_dump(mode="json"))
+                    outcome = preference_reply(command, preference_result)
+                    # endregion
+
+                # endregion
+
+                if not preference.business_text:
+
+                    # region 只有偏好内容时由 Host 直接回复并保留退款图状态
+                    reply = outcome or preference.reply or PREFERENCE_GUIDANCE
+                    confirm_detail = preference.habit_detail
+                    # endregion
+
+                else:
+
+                    # region 执行分离后的业务请求并取得业务答复
+                    turn = OrderTurn(history=conversation.history(), trace_id=trace_id, refund_source=RefundTurnSource(
+                        consumer_id=CONSUMER_ID, session_id=session_id, source_message_sequence=sequence,
+                    ), business_text=preference.business_text, status_order_id=preference.status_order_id)
+                    live_trace = trace_id
+                    try:
+                        state = run_refund_turn(graph, session_id, turn)
+                    finally:
+                        live_trace = None
+                    reply = state.reply
+                    # endregion
+
+                    # region 只在订单状态查询成功后确认，缺号时保存继续这次查单所需的详略
+                    if (
+                        # 本轮明确表达了详略。
+                        requested_detail is not None
+                        # 退款图已识别本轮请求。
+                        and state.decision is not None
+                        # 本轮是只读订单状态查询。
+                        and state.decision.intent is ConversationIntent.ORDER_QUESTION
+                        # 资格咨询仍使用原有待办机制。
+                        and state.decision.order_goal is not OrderGoal.ELIGIBILITY
+                    ):
+
+                        # region 查单需要补号时保存本轮详略和待确认习惯，查到状态时才发起确认
+                        if state.status_number_required:
+
+                            # region 缺订单号时只保留查单待办，偏好确认尚未生效
+                            follow_up = PreferenceFollowUp(stage=PreferenceFollowUpStage.ORDER_NUMBER,
+                                                           detail=requested_detail,
+                                                           confirmation_detail=preference.habit_detail)
+                            # endregion
+
+                        elif (
+                            # 本轮得到可信订单事实。
+                            state.order_result is not None
+                            # 返回了消费者本人订单的状态。
+                            and state.order_result.status is OrderQueryStatus.FOUND
+                            # 状态答复采用了本轮选定的详略。
+                            and state.response_detail is not None
+                        ):
+
+                            # region 取得状态以后按习惯详略询问是否用于以后查单
+                            confirm_detail = preference.habit_detail
+                            # endregion
+
+                        # endregion
+
+                    # endregion
+
+                    # region 混合请求同时报告业务结果和确认的偏好操作回执
+                    if outcome is not None:
+
+                        # region 有偏好回执时合并独立的业务和偏好结果
+                        if state.intent_failed:
+
+                            # region 未识别到业务时使用兼顾查单和政策咨询的降级提示
+                            reply = "本轮未能识别业务请求，请稍后再试。"
+                            # endregion
+
+                        reply = f"{reply}\n{outcome}" if reply else outcome
+                        # endregion
+
+                    # endregion
+
+                # region 生成偏好确认问题，并将实际答复及关联待办一并保存
+                if confirm_detail is not None:
+
+                    # region 有适用的习惯时现在才开始等待偏好确认
+                    question = preference_confirmation(confirm_detail)
+                    reply = f"{reply}\n{question}" if preference.business_text or outcome else question
+                    follow_up = PreferenceFollowUp(stage=PreferenceFollowUpStage.CONFIRMATION, detail=confirm_detail)
                     # endregion
 
                 assert isinstance(reply, str)
-                conversation.append(ExchangeMessage(role=ConversationRole.ASSISTANT, content=reply))
+                conversation.append(ExchangeMessage(role=ConversationRole.ASSISTANT, content=reply),
+                                    preference_follow_up=follow_up)
+                # endregion
+
+            # endregion
+
+            # region 显示本轮答复
             emit("turn_completed")
             print(reply, flush=True)
             # endregion

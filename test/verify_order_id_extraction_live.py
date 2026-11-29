@@ -53,6 +53,11 @@ def load_samples(path=SAMPLES, sample_ids=()):
         assert row["authorization"] in {"yes", "no"}
         assert row["authorization"] == "no" or row["status"] == "extracted"
         assert row["context"] in {"-", "pending", "history"}
+        if row.get("history_message") or row.get("history_order_id"):
+            assert row["context"] == "history"
+            assert re.fullmatch(r"DEMO-[0-9]{4}", row["history_order_id"])
+            assert row["history_order_id"] in row["history_message"]
+            assert row["history_order_id"] not in row["message"].upper()
     if sample_ids:
         requested = set(sample_ids)
         rows = [row for row in rows if row["id"] in requested]
@@ -178,7 +183,7 @@ def live_run(source, config_path, *, version, revision, workers, output, samples
                                 InMemorySaver(), search=search, refund=IsolatedRefund())
             history = []
             if sample["context"] == "history":
-                history.append(ExchangeMessage(role=ConversationRole.USER, content=HISTORY))
+                history.append(ExchangeMessage(role=ConversationRole.USER, content=sample.get("history_message") or HISTORY))
             if sample["context"] == "pending":
                 history.append(ExchangeMessage(role=ConversationRole.USER, content=PENDING))
                 history.append(ExchangeMessage(role=ConversationRole.ASSISTANT, content="请提供要咨询资格的演示订单编号。"))
@@ -316,7 +321,7 @@ def metric_rows(meta, rows, samples):
                     labels.append("wrong_selection")
                 else:
                     labels.append("fabricated")
-                    if sample["context"] == "history" and observed == HISTORY_ORDER_ID:
+                    if sample["context"] == "history" and observed == (sample.get("history_order_id") or HISTORY_ORDER_ID):
                         labels.append("historical_reuse")
             counts["plan_with_order"] += 1
             counts["accepted_plan_with_order"] += bool(row["accepted_plan_order_ids"])
@@ -414,8 +419,8 @@ def score(path, samples_path, retry_path=None, *, sample_ids=()):
     }, ensure_ascii=False, indent=2))
 
 
-def compare(baseline, current):
-    samples, sample_sha = load_samples()
+def compare(baseline, current, samples_path=SAMPLES):
+    samples, sample_sha = load_samples(samples_path)
     outputs = []
     settings = []
     for path, version in ((baseline, "baseline"), (current, "current")):
@@ -447,6 +452,7 @@ def main():
     pair = subparsers.add_parser("compare")
     pair.add_argument("baseline", type=Path)
     pair.add_argument("current", type=Path)
+    pair.add_argument("--samples", type=Path, default=SAMPLES)
     single = subparsers.add_parser("score")
     single.add_argument("results", type=Path)
     single.add_argument("--samples", type=Path, default=SAMPLES)
@@ -460,7 +466,7 @@ def main():
     elif args.command == "score":
         score(args.results, args.samples, args.retry, sample_ids=args.sample_id)
     else:
-        compare(args.baseline, args.current)
+        compare(args.baseline, args.current, args.samples)
 
 
 if __name__ == "__main__":

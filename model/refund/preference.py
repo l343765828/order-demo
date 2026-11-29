@@ -2,9 +2,9 @@
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BeforeValidator, Field
+from pydantic import BeforeValidator, Field, model_validator
 
 from config.limits import PreferenceLimits
 from model.base import StrictModel
@@ -36,13 +36,88 @@ class PreferenceStatus(StrEnum):
     FAILED = "failed"  # 操作失败或持久化结果无法确认。
 
 
-# 定义固定偏好节点对外记录的事件。
+# 定义 Host 对外记录的偏好事件。
 class PreferenceEvent(StrEnum):
     RESULT = "preference_result"  # 当前显式命令的实际持久化结果。
+    RECOGNITION = "preference_recognition"  # 自然表达识别的模型响应及校验结果。
 
 
 DetailValue = Annotated[ResponseDetail, BeforeValidator(ResponseDetail)]
 KeyValue = Annotated[PreferenceKey, BeforeValidator(PreferenceKey)]
+
+
+# 区分自然表达所声明的偏好适用范围。
+class PreferenceScope(StrEnum):
+    NONE = "none"  # 当前原话未表达可用的答复要求或习惯。
+    TURN = "turn"  # 只针对正在处理的一次查询。
+    HABIT = "habit"  # 表达了答复习惯，仍需确认是否用于以后查单。
+    FUTURE_ORDER = "future_order"  # 本轮明确要求以后查询本人订单状态时沿用。
+
+
+# 限定模型从本轮原话提取的候选信息，持久化判断由应用完成。
+class PreferenceRecognition(StrictModel):
+    # 原话表达的适用范围。
+    scope: Annotated[PreferenceScope, BeforeValidator(PreferenceScope)]
+    # 明确可识别的答复详略，无答复偏好时为空。
+    detail: DetailValue | None
+    # 证明期限、场景及详略的连续原话，无答复偏好时为空。
+    evidence: str | None
+
+    # 核对模型候选的范围、详略和原文是否同时存在。
+    @model_validator(mode="after")
+    def check_evidence(self) -> Self:
+
+        # region 按范围核对模型是否提供了所需字段
+        match self.scope:
+            case PreferenceScope.NONE if self.detail is not None or self.evidence is not None:
+
+                # region 无偏好却包含详略或原文时拒绝候选
+                raise ValueError("无偏好时详略和原文必须为空")
+                # endregion
+
+            case PreferenceScope.TURN | PreferenceScope.HABIT | PreferenceScope.FUTURE_ORDER if not self.detail or not self.evidence:
+
+                # region 已识别偏好但缺少详略或原文时拒绝候选
+                raise ValueError("有偏好时必须提供详略和原文")
+                # endregion
+
+        return self
+        # endregion
+
+
+# 记录助手实际提出的后续问题，区分补单号和保存确认。
+class PreferenceFollowUpStage(StrEnum):
+    ORDER_NUMBER = "order_number"  # 本次查单需要补号，取得状态后应用本轮详略。
+    CONFIRMATION = "confirmation"  # 助手已经询问是否将该详略用于以后查单。
+
+
+# 持久化助手答复关联的待办，只有紧接该答复的新消息可以接续。
+class PreferenceFollowUp(StrictModel):
+    # 已经向消费者提出的后续问题类型。
+    stage: Annotated[PreferenceFollowUpStage, BeforeValidator(PreferenceFollowUpStage)]
+    # 待应用或待确认的答复详略。
+    detail: DetailValue
+    # 补号后需要询问是否保存的习惯详略，只有本轮要求时为空。
+    confirmation_detail: DetailValue | None = None
+
+    # 保证已经提出的确认问题只持有一个被询问的详略值。
+    @model_validator(mode="after")
+    def check_confirmation_detail(self) -> Self:
+
+        # region 拒绝把补号后待确认的详略附在已发起的确认状态上
+        if (
+            # 已向消费者提出偏好确认问题。
+            self.stage is PreferenceFollowUpStage.CONFIRMATION
+            # 仍携带只供补号使用的额外详略。
+            and self.confirmation_detail is not None
+        ):
+
+            # region 持久化的确认状态不一致时拒绝继续处理
+            raise ValueError("已提出的确认问题只能包含一个被询问的详略")
+            # endregion
+
+        return self
+        # endregion
 
 
 # 查看当前消费者的全部有效偏好，消费者身份由 Host 提供。
@@ -80,9 +155,17 @@ class PreferenceIntent(StrictModel):
     command: PreferenceCommand | None = None
     # 对订单答复一次有效的详略要求，不参与持久化。
     temporary_detail: DetailValue | None = None
+    # 答复习惯的详略，允许用于当前查单，是否保存需要另行确认。
+    habit_detail: DetailValue | None = None
+    # 同会话接续订单状态补号时校验后的唯一订单号，无接续时为空。
+    status_order_id: str | None = None
+    # 已处理的当前消费者答复需要直接回应时使用的文本。
+    reply: str | None = None
+    # 需要重问已经提出的补号问题时，随新回复保留同一个待办。
+    repeated_follow_up: PreferenceFollowUp | None = None
 
 
-# 返回固定偏好节点实际取得的结果，供 CLI 和当轮表达使用。
+# 返回实际读写结果，供 Host 生成回执和选取当轮详略。
 class PreferenceResult(StrictModel):
     # 已确认的读写结果，失败时不可据此宣称持久化成功。
     status: Annotated[PreferenceStatus, BeforeValidator(PreferenceStatus)]

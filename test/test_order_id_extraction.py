@@ -12,7 +12,6 @@ from model.orders.query import OrderQueryResult
 from model.orders.status import OrderQueryStatus
 from model.refund.flow import ExchangeMessage, OrderToolEvent, OrderTurn
 from model.refund.intent import IntentDecision
-from model.refund.preference import PreferenceResult, PreferenceStatus
 from model.refund.status import OrderGoal, RefundReason
 from model.refund.submission import RefundTurnSource
 from utils.qwen_client import create_qwen_client
@@ -166,7 +165,6 @@ def test_checkpoint_restores_eligibility_and_distinguishes_new_requests(current,
     assert not next_nodes and snapshot.eligibility_question == previous
     assert snapshot.decision.model_dump(mode="json") == {
         "intent": "order_question", "order_id": None, "order_goal": "eligibility",
-        "memory_request": None, "temporary_detail": None,
     }
     state = run_turn(graph, current, history=[*snapshot.history, ExchangeMessage(role="assistant", content=first.reply)])
     assert state.question == question and state.eligibility_question == pending
@@ -178,30 +176,20 @@ def test_checkpoint_restores_eligibility_and_distinguishes_new_requests(current,
         assert state.plan.steps[0].order_id == "DEMO-1002" and state.reply == "未找到可操作的订单。"
 
 
-@pytest.mark.parametrize("preference,reply", [
-    ("", "本轮未能完成订单查询，请稍后再试。"),
-    ("。顺便查看我的长期偏好。", "本轮未能识别业务请求，请稍后再试。"),
-])
-def test_failed_classification_keeps_eligibility_question_available_for_retry(preference, reply):
+def test_failed_classification_keeps_eligibility_question_available_for_retry():
     outputs = iter([model_result(goal="eligibility"), model_result(status="extracted")])
 
     def decide(schema, _):
         assert schema is IntentDecision
         return schema.model_validate(next(outputs))
 
-    def read_preference(_command):
-        return PreferenceResult(status=PreferenceStatus.LISTED)
-
     saver = InMemorySaver()
-    graph = build_graph(decide, unavailable_order, lambda *_a, **_kw: None, saver, search=no_tool,
-                        preferences=read_preference, is_live=lambda _: True)
+    graph = build_graph(decide, unavailable_order, lambda *_a, **_kw: None, saver, search=no_tool)
     question = "这笔订单可以整单退款吗？"
     first = run_turn(graph, question, trace_id="first")
     history = [*first.history, ExchangeMessage(role="assistant", content=first.reply)]
-    failure = run_turn(graph, "是 DEMO-1002，谢谢" + preference, history=history, trace_id="failed")
-    assert failure.reply == reply and failure.plan is None
-    if preference:
-        assert failure.preference_result.status is PreferenceStatus.LISTED
+    failure = run_turn(graph, "是 DEMO-1002，谢谢", history=history, trace_id="failed")
+    assert failure.reply == "本轮未能完成订单查询，请稍后再试。" and failure.plan is None
 
     snapshot, _ = load_refund_state(graph, "session")
     assert snapshot.eligibility_question == question
@@ -251,7 +239,7 @@ def test_invalid_model_output_or_timeout_uses_existing_fallback(invalid):
 
     assert len(calls) == 1
     assert state.reply == "本轮未能完成订单查询，请稍后再试。"
-    assert state.plan is None and state.refund_authorization is None and state.preference_result is None
+    assert state.plan is None and state.refund_authorization is None
     assert all(event != "order_id_extraction" for event, _ in events)
 
 

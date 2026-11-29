@@ -26,7 +26,6 @@ def test_decision_enums_preserve_string_contract():
     assert decision.order_goal is OrderGoal.ELIGIBILITY
     assert decision.model_dump(mode="json") == {
         "intent": "order_question", "order_id": "DEMO-1001", "order_goal": "eligibility",
-        "memory_request": None, "temporary_detail": None,
     }
     assert ReplanDecision.model_validate({"action": "finish", "reason": "完成"}).action is ReplanAction.FINISH
 from model.orders.status import OrderQueryStatus
@@ -103,8 +102,11 @@ def test_typed_graph_continues_checkpoint_without_losing_partial_updates():
         return OrderToolEvent(event_id="order-event", trace_id=trace_id, model_tool_call_id="model-call",
                               order_id=step.order_id, result=OrderQueryResult(status=OrderQueryStatus.UNAVAILABLE))
 
+    def unexpected_detail(_trace_id):
+        pytest.fail("未取得订单事实的资格咨询不需要答复详略")
+
     graph = build_graph(decide, investigate, lambda *_a, **_kw: None, InMemorySaver(),
-                        search=unexpected_policy_search)
+                        search=unexpected_policy_search, detail_for_status_reply=unexpected_detail)
     session = "old-conversation"
     config = {"configurable": {"thread_id": session}}
     previous = [{"role": "user", "content": "能退吗"}, {"role": "assistant", "content": "请提供订单号"}]

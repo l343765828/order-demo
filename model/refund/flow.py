@@ -11,7 +11,7 @@ from model.orders.query import OrderQueryResult
 from model.policy.search import PolicyCatalogRevision, PolicySearchResult
 from model.policy.evidence import PolicyEvidence
 from model.base import status_schema
-from model.refund.preference import DetailValue, PreferenceCommand, PreferenceResult
+from model.refund.preference import DetailValue
 from model.refund.status import (
     ConversationIntent, ConversationRole, InvestigationKind, ObservationStatus, OrderGoal, PolicyRequest, ReplanAction,
     RefundQualification,
@@ -25,7 +25,6 @@ class OrderFlowNode(StrEnum):
     value: str
 
     INTENT = "intent"  # 识别本轮意图并初始化调查状态。
-    PREFERENCES = "preferences"  # 处理当前长期偏好命令并准备当轮表达。
     PLAN = "plan"  # 制定或核对本轮只读调查计划。
     EXECUTE = "execute"  # 执行当前调查步骤并取得工具结果。
     OBSERVE = "observe"  # 核对工具结果是否属于本轮和当前步骤。
@@ -60,16 +59,12 @@ class BusinessConversationDecision(StrictModel):
     order_goal: OrderGoalValue
 
 
-# 将模型业务判断和当前消息中解析出的偏好指令组合成完整意图。
+# 保存应用采用的业务判断和本轮政策需求。
 class ConversationDecision(BusinessConversationDecision):
     # 应用采用的查单目标，现行会话状态允许省略，缺省时为 None。
     order_goal: OrderGoalValue = None
     # 应用采用的本轮政策需求。无主动需求时省略该字段，沿用现有会话状态格式。
     policy_request: PolicyRequestValue = Field(default=None, exclude_if=lambda request: request is None)
-    # 当前消息中的显式长期偏好命令，可与业务意图同时存在。
-    memory_request: PreferenceCommand | None = None
-    # 仅本轮适用的订单状态表达方式，不写入偏好表。
-    temporary_detail: DetailValue | None = None
 
 
 # 描述一个查单步骤，包括订单、依赖关系和完成条件。
@@ -193,16 +188,22 @@ class OrderTurn(StrictModel):
     trace_id: str
     # 本轮原始用户消息位置，调用方未持久化该消息时显式传入 None。
     refund_source: RefundTurnSource | None
+    # Host 分离偏好内容后的业务请求。为空时使用本轮消费者原文。
+    business_text: str = ""
+    # Host 从本轮补号确定的订单状态查询目标，普通消息和资格咨询为 None。
+    status_order_id: str | None = None
 
 
 # 描述节点可以写入的字段。省略字段表示保留旧值，显式传入 None 表示清空。
 class OrderStateUpdate(StrictModel):
     # 本轮识别出的消费者意图、订单号和查询目标。
     decision: ConversationDecision | None = None
-    # 本轮显式偏好命令的真实结果，隐式读取不填此字段。
-    preference_result: PreferenceResult | None = None
-    # 本轮有效的订单答复详略，新轮从当前偏好或临时要求重新计算。
+    # 本轮业务意图识别失败时为 True，混合请求据此说明业务和偏好操作的不同结果。
+    intent_failed: bool = False
+    # Host 为本次订单状态答复选定的详略，None 采用默认格式。
     response_detail: DetailValue | None = None
+    # 本轮查看订单状态需要补充编号，供 Host 决定是否保留答复详略。
+    status_number_required: bool = False
     # 本轮查单和政策检索的调查步骤。
     plan: InvestigationPlan | None = None
     # 当前步骤产生的订单或政策工具调用事件。

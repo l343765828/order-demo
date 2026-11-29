@@ -26,6 +26,13 @@ CREATE TABLE IF NOT EXISTS conversation_summaries (
  PRIMARY KEY (session_id, revision),
  CONSTRAINT fk_summary_message FOREIGN KEY (session_id, covered_through_sequence) REFERENCES conversation_messages(session_id, sequence)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS conversation_preference_follow_ups (
+ session_id VARCHAR(64) NOT NULL, sequence BIGINT UNSIGNED NOT NULL,
+ stage VARCHAR(32) NOT NULL, detail VARCHAR(24) NOT NULL, confirmation_detail VARCHAR(24) NULL,
+ PRIMARY KEY (session_id, sequence),
+ CONSTRAINT fk_preference_follow_up_message FOREIGN KEY (session_id, sequence)
+   REFERENCES conversation_messages(session_id, sequence) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 CREATE TABLE IF NOT EXISTS consumer_preferences (
  consumer_id VARCHAR(64) NOT NULL, preference_key VARCHAR(64) NOT NULL,
  value VARCHAR(255) NOT NULL, updated_at DATETIME(6) NOT NULL,

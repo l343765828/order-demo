@@ -11,7 +11,6 @@ from implementations.refund.execution import RefundExecution
 from implementations.refund.qualification import qualify_refund
 from implementations.refund.reply import refund_reply
 from interfaces.refund.decision import Decide
-from interfaces.refund.preference import ManagePreferences
 from model.orders.query import OrderQueryResult
 from model.orders.status import OrderQueryStatus
 from model.policy.status import PolicyEntryType, PolicyEvidenceStatus, PolicySearchMode, PolicySearchStatus
@@ -27,19 +26,20 @@ from model.refund.flow import (
     ReplanDecision,
     TaskObservation,
 )
+from model.refund.preference import ResponseDetail
 from model.refund.status import (
     ConversationIntent, HostStepId, InvestigationEvent, InvestigationKind, ObservationStatus, OrderGoal, PolicyRequest,
     ReplanAction, RefundEvent, RefundOutcome, RefundQualification, RefundReason,
 )
-from model.refund.preference import ListPreferences, PreferenceAction, PreferenceEvent, PreferenceResult, PreferenceStatus
 from model.refund.submission import AuthorizedRefundIntent, PreparedRefund, RefundResult
 
 InvestigateOrder = Callable[[InvestigationStep, str], OrderToolEvent | None]
 SearchPolicy = Callable[[PolicyStep, str, PolicySearchMode], PolicyToolEvent | None]
+DetailForStatusReply = Callable[[str], ResponseDetail | None]
 InvestigationNodeHandler = Callable[[OrderState], OrderStateUpdate]
 
 
-# 构建退款调查节点，由节点调用业务能力并提交图状态更新。
+# 构建退款调查节点。生成订单状态答复时使用 Host 为对应追踪编号提供的详略。
 def create_investigation_nodes(
     decide: Decide,
     investigate: InvestigateOrder,
@@ -47,7 +47,7 @@ def create_investigation_nodes(
     search: SearchPolicy,
     refund: RefundExecution | None = None,
     is_live: Callable[[str], bool] | None = None,
-    preferences: ManagePreferences | None = None,
+    detail_for_status_reply: DetailForStatusReply | None = None,
 ) -> dict[OrderFlowNode, InvestigationNodeHandler]:
 
     # region 定义意图识别节点
@@ -55,7 +55,8 @@ def create_investigation_nodes(
     def intent(state: OrderState) -> OrderStateUpdate:
 
         # region 识别消费者意图并生成本轮状态更新
-        result = resolve_intent(state.history, state.eligibility_question, decide, emit)
+        result = resolve_intent(state.history, state.eligibility_question, decide, emit,
+                                business_text=state.business_text, status_order_id=state.status_order_id)
         authorization = None
         if (
             # 目前没有需要先澄清的事项。
@@ -89,59 +90,9 @@ def create_investigation_nodes(
             question=result.question,
             decision=result.decision,
             eligibility_question=result.eligibility_question,
+            status_number_required=result.status_number_required,
             reply=result.reply,
             refund_authorization=authorization,
-        )
-        # endregion
-
-    # endregion
-
-    # region 定义处理长期偏好和临时详略的固定节点
-    # 执行固定偏好读写，并把临时详略优先应用于本轮答复。
-    def manage_preferences(state: OrderState) -> OrderStateUpdate:
-
-        # region 仅用当前活跃轮次的命令调用绑定消费者的存储
-        assert state.decision is not None
-        decision = state.decision
-        command = decision.memory_request
-        detail = decision.temporary_detail
-        if (
-            # 已配置可信消费者的偏好管理接口。
-            preferences is not None
-            # 有来自应用入口的活跃轮次校验。
-            and is_live is not None
-            # 当前输入仍由该 Host 调用处理，非历史执行恢复。
-            and is_live(state.trace_id)
-        ):
-            read = ListPreferences(action=PreferenceAction.LIST)
-            result = preferences(command or read)
-            if (
-                # 实际长期偏好写入结果无法确认。
-                result.status is PreferenceStatus.FAILED
-                # 失败来自显式变更，不能把它当作查看失败。
-                and command is not None
-                and command.action is not PreferenceAction.LIST
-                # 同一消息还要查订单状态。
-                and decision.intent is ConversationIntent.ORDER_QUESTION
-                and decision.order_goal is not OrderGoal.ELIGIBILITY
-                # 消费者没有指定优先的临时详略。
-                and detail is None
-            ):
-
-                # region 固定写入失败时仍独立读取订单答复适用的当前偏好
-                detail = preferences(read).detail
-                # endregion
-
-        else:
-            result = PreferenceResult(status=PreferenceStatus.FAILED)
-        # endregion
-
-        # region 单独记录显式命令的实际结果，隐式读取只用于本轮排版
-        if command is not None:
-            emit(PreferenceEvent.RESULT.value, action=command.action.value, result=result.model_dump(mode="json"))
-        return OrderStateUpdate(
-            preference_result=result if command is not None else None,
-            response_detail=detail or result.detail,
         )
         # endregion
 
@@ -575,7 +526,19 @@ def create_investigation_nodes(
             # endregion
 
         emit(InvestigationEvent.REPLAN.value, decision=decision.model_dump(mode="json"))
-        return OrderStateUpdate(replan_decision=decision, reply=order_reply(result, detail=state.response_detail))
+        detail = None
+        if (
+            # 本轮查到了本人订单，答复需要展示订单事实。
+            order is not None
+            # Host 已提供当前轮次的详略来源。
+            and detail_for_status_reply is not None
+        ):
+
+            # region 有本人订单详情时取得实际排版所需的详略
+            detail = detail_for_status_reply(state.trace_id)
+            # endregion
+
+        return OrderStateUpdate(replan_decision=decision, response_detail=detail, reply=order_reply(result, detail=detail))
         # endregion
 
     # endregion
@@ -699,7 +662,6 @@ def create_investigation_nodes(
     # region 按流程节点标识返回各处理函数
     return {
         OrderFlowNode.INTENT: intent,
-        OrderFlowNode.PREFERENCES: manage_preferences,
         OrderFlowNode.PLAN: plan,
         OrderFlowNode.EXECUTE: execute,
         OrderFlowNode.OBSERVE: observe,
@@ -767,7 +729,7 @@ def investigation_failure(node: OrderFlowNode, state: OrderState, emit: Callable
 
     # region 意图识别失败时保留待补号问题并提示本轮未能查单
     if node is OrderFlowNode.INTENT:
-        return OrderStateUpdate(question=state.question, eligibility_question=state.eligibility_question,
+        return OrderStateUpdate(question=state.question, eligibility_question=state.eligibility_question, intent_failed=True,
                                 reply=ORDER_QUERY_INCOMPLETE)
     # endregion
 

@@ -9,6 +9,7 @@ from sqlalchemy.exc import ResourceClosedError
 
 from config.limits import ConnectionLimits, ConversationStorage
 from model.refund.flow import ExchangeMessage
+from model.refund.preference import PreferenceFollowUp
 from repositories import conversation_repository
 from utils.mysql_lock import mysql_named_lock
 
@@ -52,14 +53,37 @@ class Conversation:
         return [ExchangeMessage.model_construct(role=row.role, content=row.content) for row in rows]
         # endregion
 
-    # 为当前会话分配下一消息序号，写入原文并提交事务。
-    def append(self, message: ExchangeMessage) -> int:
+    # 从当前会话读取指定回复提出的偏好待办。
+    def preference_follow_up(self, sequence: int) -> PreferenceFollowUp | None:
+
+        # region 在会话仍然独占时读取指定回复的待办
+        with self._transaction() as connection:
+            record = conversation_repository.get_preference_follow_up(connection, session_id=self.session_id, sequence=sequence)
+        if record is None:
+
+            # region 上一条记录没有偏好待办时按普通消息处理
+            return None
+            # endregion
+
+        return PreferenceFollowUp(stage=record.stage, detail=record.detail, confirmation_detail=record.confirmation_detail)
+        # endregion
+
+    # 为当前会话分配下一消息序号，在同一事务内写入原文和可选的助手偏好待办。
+    def append(self, message: ExchangeMessage, *, preference_follow_up: PreferenceFollowUp | None = None) -> int:
 
         # region 当前会话独占期间提交原文，保证序号和落库顺序
         with self._transaction() as connection:
             sequence = conversation_repository.get_last_sequence(connection, session_id=self.session_id) + 1
             conversation_repository.insert_message(connection, session_id=self.session_id, sequence=sequence,
                                                    message=message)
+            if preference_follow_up is not None:
+
+                # region 助手提出后续问题时随原文一并提交结构化待办
+                conversation_repository.insert_preference_follow_up(
+                    connection, session_id=self.session_id, sequence=sequence, follow_up=preference_follow_up,
+                )
+                # endregion
+
             conversation_repository.touch_session(connection, session_id=self.session_id)
         return sequence
         # endregion

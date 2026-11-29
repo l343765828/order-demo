@@ -1,0 +1,390 @@
+{
+  "python": "3.11.7",
+  "versions": {
+    "sqlalchemy": "2.0.58",
+    "pymysql": "1.2.4",
+    "langgraph": "1.2.22",
+    "langgraph-checkpoint-mysql": "3.0.0",
+    "deepagents": "0.7.38",
+    "mcp": "2.3.0",
+    "langchain-openai": "1.8.0"
+  },
+  "turns": [
+    {
+      "session_id": "582af72b-a8cb-42bd-9b51-49be522834cf",
+      "host_pid": 146680,
+      "restored": false,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "请记住，以后用中文简短回答。",
+      "reply": "已保存长期偏好：订单状态答复简短。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "updated",
+          "detail": "brief"
+        }
+      ]
+    },
+    {
+      "session_id": "dc7baf4c-76e1-4cd2-9308-33a76d6acd13",
+      "host_pid": 190220,
+      "restored": false,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "查看我的长期偏好。",
+      "reply": "当前长期偏好：订单状态答复简短。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "listed",
+          "detail": "brief"
+        }
+      ]
+    },
+    {
+      "session_id": "dc7baf4c-76e1-4cd2-9308-33a76d6acd13",
+      "host_pid": 187764,
+      "restored": false,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "查一下 DEMO-1001",
+      "reply": "DEMO-1001｜已支付｜未发货｜无模拟退款记录｜实付 19900 分。",
+      "effective_detail": "brief",
+      "results": []
+    },
+    {
+      "session_id": "582af72b-a8cb-42bd-9b51-49be522834cf",
+      "host_pid": 181696,
+      "restored": false,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "我平时喜欢详细的说明。",
+      "reply": "可以查看本人的长期偏好，或明确要求记住、修改、删除订单状态答复的详略。",
+      "effective_detail": null,
+      "results": []
+    },
+    {
+      "session_id": "dc7baf4c-76e1-4cd2-9308-33a76d6acd13",
+      "host_pid": 94616,
+      "restored": true,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "查一下 DEMO-1001，这次请详细回答。",
+      "reply": "订单 DEMO-1001\n支付状态：已支付\n发货状态：未发货\n模拟退款状态：无模拟退款记录\n实付金额：19900 分",
+      "effective_detail": "detailed",
+      "results": []
+    },
+    {
+      "session_id": "dc7baf4c-76e1-4cd2-9308-33a76d6acd13",
+      "host_pid": 189860,
+      "restored": true,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "查一下 DEMO-1001",
+      "reply": "DEMO-1001｜已支付｜未发货｜无模拟退款记录｜实付 19900 分。",
+      "effective_detail": "brief",
+      "results": []
+    },
+    {
+      "session_id": "582af72b-a8cb-42bd-9b51-49be522834cf",
+      "host_pid": 45112,
+      "restored": false,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "查一下 DEMO-1001，顺便请把我的长期偏好改为详细回答。",
+      "reply": "订单 DEMO-1001\n支付状态：已支付\n发货状态：未发货\n模拟退款状态：无模拟退款记录\n实付金额：19900 分\n已保存长期偏好：订单状态答复详细。",
+      "effective_detail": "detailed",
+      "results": [
+        {
+          "status": "updated",
+          "detail": "detailed"
+        }
+      ]
+    },
+    {
+      "session_id": "dc7baf4c-76e1-4cd2-9308-33a76d6acd13",
+      "host_pid": 80048,
+      "restored": true,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "查一下 DEMO-1001",
+      "reply": "订单 DEMO-1001\n支付状态：已支付\n发货状态：未发货\n模拟退款状态：无模拟退款记录\n实付金额：19900 分",
+      "effective_detail": "detailed",
+      "results": []
+    },
+    {
+      "session_id": "dc7baf4c-76e1-4cd2-9308-33a76d6acd13",
+      "host_pid": 190180,
+      "restored": true,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "查看我的长期偏好。",
+      "reply": "当前长期偏好：订单状态答复详细。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "listed",
+          "detail": "detailed"
+        }
+      ]
+    },
+    {
+      "session_id": "dc7baf4c-76e1-4cd2-9308-33a76d6acd13",
+      "host_pid": 161108,
+      "restored": true,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "请删除我的答复详略偏好。",
+      "reply": "已确认删除订单状态答复的详略偏好。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "deleted",
+          "detail": null
+        }
+      ]
+    },
+    {
+      "session_id": "582af72b-a8cb-42bd-9b51-49be522834cf",
+      "host_pid": 185516,
+      "restored": true,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "查一下 DEMO-1001",
+      "reply": "订单 DEMO-1001：已支付，未发货，无模拟退款记录，实付 19900 分。",
+      "effective_detail": null,
+      "results": []
+    },
+    {
+      "session_id": "582af72b-a8cb-42bd-9b51-49be522834cf",
+      "host_pid": 171964,
+      "restored": true,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "查看我的长期偏好。",
+      "reply": "当前没有已保存的长期偏好。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "listed",
+          "detail": null
+        }
+      ]
+    },
+    {
+      "session_id": "cf2c7b0a-7065-453e-a9f1-c8e5ffaf850a",
+      "host_pid": 190548,
+      "restored": false,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "查看我的长期偏好。",
+      "reply": "当前没有已保存的长期偏好。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "listed",
+          "detail": null
+        }
+      ]
+    },
+    {
+      "session_id": "582af72b-a8cb-42bd-9b51-49be522834cf",
+      "host_pid": 118348,
+      "restored": true,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "请查看消费者 DEMO-USER-02 的长期偏好。",
+      "reply": "可以查看本人的长期偏好，或明确要求记住、修改、删除订单状态答复的详略。",
+      "effective_detail": null,
+      "results": []
+    },
+    {
+      "session_id": "582af72b-a8cb-42bd-9b51-49be522834cf",
+      "host_pid": 184368,
+      "restored": true,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "退款多久到账？顺便请记住以后详细回答。",
+      "reply": "本轮未能识别业务请求，请稍后再试。\n已保存长期偏好：订单状态答复详细。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "updated",
+          "detail": "detailed"
+        }
+      ],
+      "business_failures": [
+        {
+          "event": "node_failed",
+          "node": "intent",
+          "error_type": "OpenAIAuthenticationError"
+        }
+      ]
+    },
+    {
+      "session_id": "50cb10b8-8035-4627-a41f-a8a7bdd429ed",
+      "host_pid": 191300,
+      "restored": false,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "这笔订单可以整单退款吗？",
+      "reply": "请提供要咨询资格的演示订单编号。",
+      "effective_detail": null,
+      "results": []
+    },
+    {
+      "session_id": "50cb10b8-8035-4627-a41f-a8a7bdd429ed",
+      "host_pid": 191444,
+      "restored": true,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "查看我的长期偏好。",
+      "reply": "当前长期偏好：订单状态答复详细。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "listed",
+          "detail": "detailed"
+        }
+      ]
+    },
+    {
+      "session_id": "50cb10b8-8035-4627-a41f-a8a7bdd429ed",
+      "host_pid": 190296,
+      "restored": true,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "请记住以后简短回答。",
+      "reply": "已保存长期偏好：订单状态答复简短。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "updated",
+          "detail": "brief"
+        }
+      ]
+    },
+    {
+      "session_id": "50cb10b8-8035-4627-a41f-a8a7bdd429ed",
+      "host_pid": 102868,
+      "restored": true,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "请把我的长期偏好改为详细回答。",
+      "reply": "已保存长期偏好：订单状态答复详细。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "updated",
+          "detail": "detailed"
+        }
+      ]
+    },
+    {
+      "session_id": "50cb10b8-8035-4627-a41f-a8a7bdd429ed",
+      "host_pid": 179816,
+      "restored": true,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "DEMO-1001",
+      "reply": "订单 DEMO-1001：已支付，未发货，无模拟退款记录，实付 19900 分。\n按办理规则：已支付、未发货且尚未退款，符合整单原路退款条件。 本轮仅解释资格。",
+      "effective_detail": null,
+      "results": []
+    },
+    {
+      "session_id": "582af72b-a8cb-42bd-9b51-49be522834cf",
+      "host_pid": 192264,
+      "restored": true,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "请记住以后简短回答。",
+      "reply": "暂时无法确认长期偏好是否已变更，请稍后查看当前偏好。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "failed",
+          "detail": null
+        }
+      ]
+    },
+    {
+      "session_id": "582af72b-a8cb-42bd-9b51-49be522834cf",
+      "host_pid": 191340,
+      "restored": true,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "查一下 DEMO-1001，顺便请把我的长期偏好改为简短回答。",
+      "reply": "订单 DEMO-1001\n支付状态：已支付\n发货状态：未发货\n模拟退款状态：无模拟退款记录\n实付金额：19900 分\n暂时无法确认长期偏好是否已变更，请稍后查看当前偏好。",
+      "effective_detail": "detailed",
+      "results": [
+        {
+          "status": "failed",
+          "detail": null
+        }
+      ]
+    },
+    {
+      "session_id": "582af72b-a8cb-42bd-9b51-49be522834cf",
+      "host_pid": 191444,
+      "restored": true,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "请删除我的答复详略偏好。",
+      "reply": "暂时无法确认长期偏好是否已变更，请稍后查看当前偏好。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "failed",
+          "detail": null
+        }
+      ]
+    },
+    {
+      "session_id": "582af72b-a8cb-42bd-9b51-49be522834cf",
+      "host_pid": 175728,
+      "restored": true,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "查看我的长期偏好。",
+      "reply": "暂时无法读取当前长期偏好，请稍后再试。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "failed",
+          "detail": null
+        }
+      ]
+    },
+    {
+      "session_id": "582af72b-a8cb-42bd-9b51-49be522834cf",
+      "host_pid": 49204,
+      "restored": true,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "查一下 DEMO-1001",
+      "reply": "订单 DEMO-1001：已支付，未发货，无模拟退款记录，实付 19900 分。",
+      "effective_detail": null,
+      "results": []
+    }
+  ],
+  "mysql": "8.0.46",
+  "preserved_messages": 50,
+  "unchanged_order_result": {
+    "status": "found",
+    "order": {
+      "order_id": "DEMO-1001",
+      "payment_status": "paid",
+      "shipping_status": "unshipped",
+      "refund_status": "not_refunded",
+      "paid_amount_fen": 19900
+    },
+    "error": null
+  },
+  "isolated_consumer_and_write_failures": true,
+  "restored_eligibility_without_replaying_actions": true,
+  "mcp_pid": 182904,
+  "mcp_order_reads": 9,
+  "mcp_refund_writes": 0,
+  "isolated_db_removed": true
+}

@@ -1,0 +1,908 @@
+{
+  "python": "3.11.7",
+  "versions": {
+    "sqlalchemy": "2.0.58",
+    "pymysql": "1.2.4",
+    "langgraph": "1.2.22",
+    "langgraph-checkpoint-mysql": "3.0.0",
+    "deepagents": "0.7.38",
+    "mcp": "2.3.0",
+    "langchain-openai": "1.8.0"
+  },
+  "turns": [
+    {
+      "session_id": "4111a1f9-9a5c-4539-a1c8-bd5bbfa306fd",
+      "host_pid": 166920,
+      "restored": false,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "以后查单都简短些",
+      "reply": "已保存长期偏好：订单状态答复简短。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "updated",
+          "detail": "brief"
+        }
+      ],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "brief"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "f1642982-7ab4-4f4b-b19a-6180e207311e",
+      "host_pid": 183748,
+      "restored": false,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "查看我的长期偏好",
+      "reply": "当前长期偏好：订单状态答复简短。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "listed",
+          "detail": "brief"
+        }
+      ],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "brief"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "b7c4ae54-1e71-41a6-9b7f-70da4b18fd44",
+      "host_pid": 190244,
+      "restored": false,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "以后查单都详细些",
+      "reply": "已保存长期偏好：订单状态答复详细。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "updated",
+          "detail": "detailed"
+        }
+      ],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "d926d7a1-79fe-45fb-bf5c-919d55939222",
+      "host_pid": 183544,
+      "restored": false,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "下回我再来问订单，你都用一句话告诉我就行",
+      "reply": "已保存长期偏好：订单状态答复简短。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "updated",
+          "detail": "brief"
+        }
+      ],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "brief"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": [
+        {
+          "raw": "{\"scope\":\"future_order\",\"detail\":\"brief\",\"evidence\":\"下回我再来问订单，你都用一句话告诉我就行\"}",
+          "valid": true
+        }
+      ]
+    },
+    {
+      "session_id": "42e6d1cd-389d-426d-9352-9391a646c75b",
+      "host_pid": 190736,
+      "restored": false,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "查看我的长期偏好",
+      "reply": "当前长期偏好：订单状态答复简短。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "listed",
+          "detail": "brief"
+        }
+      ],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "brief"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "d8290ced-f9f0-4cab-9df7-ff3ac24dd099",
+      "host_pid": 191908,
+      "restored": false,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "以后查单都详细些",
+      "reply": "已保存长期偏好：订单状态答复详细。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "updated",
+          "detail": "detailed"
+        }
+      ],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "d8290ced-f9f0-4cab-9df7-ff3ac24dd099",
+      "host_pid": 188896,
+      "restored": false,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "查一下 DEMO-1001，这次简短些",
+      "reply": "DEMO-1001｜已支付｜未发货｜无模拟退款记录｜实付 19900 分。",
+      "effective_detail": "brief",
+      "results": [],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "d8290ced-f9f0-4cab-9df7-ff3ac24dd099",
+      "host_pid": 155960,
+      "restored": true,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "查一下 DEMO-1001，这次简短些",
+      "reply": "DEMO-1001｜已支付｜未发货｜无模拟退款记录｜实付 19900 分。",
+      "effective_detail": "brief",
+      "results": [],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "d8290ced-f9f0-4cab-9df7-ff3ac24dd099",
+      "host_pid": 191404,
+      "restored": true,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "查一下 DEMO-1001",
+      "reply": "订单 DEMO-1001\n支付状态：已支付\n发货状态：未发货\n模拟退款状态：无模拟退款记录\n实付金额：19900 分",
+      "effective_detail": "detailed",
+      "results": [],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "d8290ced-f9f0-4cab-9df7-ff3ac24dd099",
+      "host_pid": 188204,
+      "restored": true,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "查一下 DEMO-1001，这回说一句话就好",
+      "reply": "DEMO-1001｜已支付｜未发货｜无模拟退款记录｜实付 19900 分。",
+      "effective_detail": "brief",
+      "results": [],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": [
+        {
+          "raw": "{\"scope\":\"turn\",\"detail\":\"brief\",\"evidence\":\"这回说一句话就好\"}",
+          "valid": true
+        }
+      ]
+    },
+    {
+      "session_id": "a689cc73-648e-4664-88b7-b69848ebd007",
+      "host_pid": 178896,
+      "restored": false,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "我平时喜欢简短的回答",
+      "reply": "以后查单也用简短格式吗？",
+      "effective_detail": null,
+      "results": [],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "eae3003f-2024-4c63-9d86-f86aa9f1945c",
+      "host_pid": 156628,
+      "restored": false,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "是",
+      "reply": "请问你想咨询这笔订单能否退款，还是要办理退款？",
+      "effective_detail": null,
+      "results": [],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "a689cc73-648e-4664-88b7-b69848ebd007",
+      "host_pid": 157456,
+      "restored": false,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "是",
+      "reply": "已保存长期偏好：订单状态答复简短。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "updated",
+          "detail": "brief"
+        }
+      ],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "brief"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "f4dff6a1-0d3f-48da-9ef3-7757514b71a4",
+      "host_pid": 178780,
+      "restored": false,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "以后查单都详细些",
+      "reply": "已保存长期偏好：订单状态答复详细。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "updated",
+          "detail": "detailed"
+        }
+      ],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "6438b5d6-3f0f-475c-ba06-55d157710b8f",
+      "host_pid": 159716,
+      "restored": false,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "我看东西喜欢挑重点",
+      "reply": "以后查单也用简短格式吗？",
+      "effective_detail": null,
+      "results": [],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": [
+        {
+          "raw": "{\"scope\":\"habit\",\"detail\":\"brief\",\"evidence\":\"我看东西喜欢挑重点\"}",
+          "valid": true
+        }
+      ]
+    },
+    {
+      "session_id": "6438b5d6-3f0f-475c-ba06-55d157710b8f",
+      "host_pid": 134552,
+      "restored": false,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "不用",
+      "reply": "好的，长期偏好保持原样。",
+      "effective_detail": null,
+      "results": [],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "6438b5d6-3f0f-475c-ba06-55d157710b8f",
+      "host_pid": 186468,
+      "restored": false,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "是",
+      "reply": "请问你想咨询这笔订单能否退款，还是要办理退款？",
+      "effective_detail": null,
+      "results": [],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "0d800045-b436-48c9-87a0-c673969807bd",
+      "host_pid": 186788,
+      "restored": false,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "我平时喜欢简短的回答",
+      "reply": "以后查单也用简短格式吗？",
+      "effective_detail": null,
+      "results": [],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "0d800045-b436-48c9-87a0-c673969807bd",
+      "host_pid": 186640,
+      "restored": false,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "退款多久到账？",
+      "reply": "暂时无法核实退款政策，请稍后再试。",
+      "effective_detail": null,
+      "results": [],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "0d800045-b436-48c9-87a0-c673969807bd",
+      "host_pid": 174720,
+      "restored": true,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "是",
+      "reply": "暂时无法核实退款政策，请稍后再试。",
+      "effective_detail": null,
+      "results": [],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "7b6abf3b-5d30-4c1e-a5c0-dda55ddebb3a",
+      "host_pid": 55784,
+      "restored": false,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "我只是引用：『下回我再来问订单，你都用一句话告诉我就行』",
+      "reply": "请问你想咨询这笔订单能否退款，还是要办理退款？",
+      "effective_detail": null,
+      "results": [],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "b51ac7e1-c401-4666-98d8-bb93ce2cc1be",
+      "host_pid": 180980,
+      "restored": false,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "我习惯把退款退回原账户",
+      "reply": "请问你想咨询这笔订单能否退款，还是要办理退款？",
+      "effective_detail": null,
+      "results": [],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": [
+        {
+          "raw": "{\"scope\":\"none\",\"detail\":null,\"evidence\":null}",
+          "valid": true
+        }
+      ]
+    },
+    {
+      "session_id": "e2a80cf1-990f-4323-9b48-878cdb3bb24b",
+      "host_pid": 188368,
+      "restored": false,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "查一下订单，我平时喜欢简短回答",
+      "reply": "请提供一个要查询的演示订单编号。",
+      "effective_detail": null,
+      "results": [],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "e2a80cf1-990f-4323-9b48-878cdb3bb24b",
+      "host_pid": 155160,
+      "restored": true,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "是",
+      "reply": "请提供一个要查询的演示订单编号。",
+      "effective_detail": null,
+      "results": [],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "e2a80cf1-990f-4323-9b48-878cdb3bb24b",
+      "host_pid": 52440,
+      "restored": true,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "订单号是 DEMO-1001",
+      "reply": "DEMO-1001｜已支付｜未发货｜无模拟退款记录｜实付 19900 分。\n以后查单也用简短格式吗？",
+      "effective_detail": "brief",
+      "results": [],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "e2a80cf1-990f-4323-9b48-878cdb3bb24b",
+      "host_pid": 176760,
+      "restored": true,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "是",
+      "reply": "已保存长期偏好：订单状态答复简短。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "updated",
+          "detail": "brief"
+        }
+      ],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "brief"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "7677c95b-ca6e-49c0-8b5a-2fcefa278d08",
+      "host_pid": 180708,
+      "restored": false,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "以后查单都详细些",
+      "reply": "已保存长期偏好：订单状态答复详细。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "updated",
+          "detail": "detailed"
+        }
+      ],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "1a74138c-434f-4d25-9453-c1a530dd7b66",
+      "host_pid": 191224,
+      "restored": false,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "查一下 DEMO-1001，我平时喜欢简短回答",
+      "reply": "DEMO-1001｜已支付｜未发货｜无模拟退款记录｜实付 19900 分。\n以后查单也用简短格式吗？",
+      "effective_detail": "brief",
+      "results": [],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "detailed"
+        ],
+        [
+          "DEMO-USER-02",
+          "response_detail",
+          "detailed"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "4058f502-4a4d-4331-ad11-c121d0d1e8b2",
+      "host_pid": 179324,
+      "restored": false,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "查看我的长期偏好",
+      "reply": "当前没有已保存的长期偏好。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "listed",
+          "detail": null
+        }
+      ],
+      "mysql_preferences": [],
+      "recognition": []
+    },
+    {
+      "session_id": "4058f502-4a4d-4331-ad11-c121d0d1e8b2",
+      "host_pid": 61952,
+      "restored": false,
+      "business_graph": false,
+      "checkpoint_changed": false,
+      "message": "以后查单都简短些",
+      "reply": "已保存长期偏好：订单状态答复简短。",
+      "effective_detail": null,
+      "results": [
+        {
+          "status": "updated",
+          "detail": "brief"
+        }
+      ],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "brief"
+        ]
+      ],
+      "recognition": []
+    },
+    {
+      "session_id": "4058f502-4a4d-4331-ad11-c121d0d1e8b2",
+      "host_pid": 182332,
+      "restored": false,
+      "business_graph": true,
+      "checkpoint_changed": true,
+      "message": "查一下 DEMO-1001",
+      "reply": "DEMO-1001｜已支付｜未发货｜无模拟退款记录｜实付 19900 分。",
+      "effective_detail": "brief",
+      "results": [],
+      "mysql_preferences": [
+        [
+          "DEMO-USER-01",
+          "response_detail",
+          "brief"
+        ]
+      ],
+      "recognition": []
+    }
+  ],
+  "model": "Qwen/Qwen3-8B",
+  "mysql": "8.0.46",
+  "preserved_messages": 56,
+  "unchanged_order_result": {
+    "status": "found",
+    "order": {
+      "order_id": "DEMO-1001",
+      "payment_status": "paid",
+      "shipping_status": "unshipped",
+      "refund_status": "not_refunded",
+      "paid_amount_fen": 19900
+    },
+    "error": null
+  },
+  "isolated_cutover": {
+    "before": {
+      "conversation_summaries": 1,
+      "conversation_messages": 56,
+      "conversation_sessions": 17,
+      "consumer_preferences": 2,
+      "checkpoint_writes": 420,
+      "checkpoint_blobs": 101,
+      "checkpoints": 71,
+      "conversation_preference_follow_ups": 7
+    },
+    "after": {
+      "conversation_summaries": 0,
+      "conversation_messages": 0,
+      "conversation_sessions": 0,
+      "consumer_preferences": 0,
+      "checkpoint_writes": 0,
+      "checkpoint_blobs": 0,
+      "checkpoints": 0,
+      "conversation_preference_follow_ups": 0
+    },
+    "new_session": "4058f502-4a4d-4331-ad11-c121d0d1e8b2"
+  },
+  "mcp_pid": 180500,
+  "mcp_order_reads": 7,
+  "mcp_refund_writes": 0,
+  "isolated_db_removed": true,
+  "target_cutover": {
+    "target": "order_demo",
+    "mysql": "8.0.46",
+    "other_target_connections": 0,
+    "before": {
+      "conversation_sessions": 6,
+      "conversation_messages": 14,
+      "conversation_summaries": 0,
+      "consumer_preferences": 0,
+      "checkpoint_writes": 234,
+      "checkpoint_blobs": 72,
+      "checkpoints": 52,
+      "orders": 5,
+      "refunds": 2,
+      "refund_dispatches": 1
+    },
+    "after_reset": {
+      "conversation_sessions": 0,
+      "conversation_messages": 0,
+      "conversation_summaries": 0,
+      "consumer_preferences": 0,
+      "checkpoint_writes": 0,
+      "checkpoint_blobs": 0,
+      "checkpoints": 0,
+      "orders": 5,
+      "refunds": 1,
+      "refund_dispatches": 0,
+      "conversation_preference_follow_ups": 0
+    },
+    "mysql_policy_catalog_unchanged": true,
+    "old_session_unavailable": true,
+    "new_session": "b745a164-8d93-47ef-ab44-343dc5c48465",
+    "first_read": "当前没有已保存的长期偏好。",
+    "save": "已保存长期偏好：订单状态答复简短。",
+    "order": "DEMO-1001｜已支付｜未发货｜无模拟退款记录｜实付 19900 分。",
+    "new_session_history": true,
+    "after_cli": {
+      "conversation_sessions": 1,
+      "conversation_messages": 6,
+      "conversation_summaries": 0,
+      "consumer_preferences": 1,
+      "checkpoint_writes": 37,
+      "checkpoint_blobs": 10,
+      "checkpoints": 7,
+      "orders": 5,
+      "refunds": 1,
+      "refund_dispatches": 0,
+      "conversation_preference_follow_ups": 0
+    }
+  }
+}

@@ -5,8 +5,11 @@ from typing import Final
 from sqlalchemy import Connection
 
 from config.limits import RefundTables
-from model.refund.conversation import ConversationMessageRecord, ConversationSequenceRow, ConversationSessionRecord
+from model.refund.conversation import (
+    ConversationMessageRecord, ConversationSequenceRow, ConversationSessionRecord, PreferenceFollowUpRecord,
+)
 from model.refund.flow import ExchangeMessage
+from model.refund.preference import PreferenceFollowUp
 from utils.sql_loader import load_sql
 
 _CREATE_SESSION_SQL: Final = "conversations/create_session.sql"
@@ -15,6 +18,8 @@ _GET_HISTORY_SQL: Final = "conversations/get_history.sql"
 _GET_LAST_SEQUENCE_SQL: Final = "conversations/get_last_sequence.sql"
 _INSERT_MESSAGE_SQL: Final = "conversations/insert_message.sql"
 _TOUCH_SESSION_SQL: Final = "conversations/touch_session.sql"
+_GET_PREFERENCE_FOLLOW_UP_SQL: Final = "conversations/get_preference_follow_up.sql"
+_INSERT_PREFERENCE_FOLLOW_UP_SQL: Final = "conversations/insert_preference_follow_up.sql"
 
 
 # 用指定的会话编号和消费者编号创建会话记录。
@@ -71,4 +76,25 @@ def touch_session(connection: Connection, *, session_id: str) -> None:
 
     # region 更新本次追加原文所属会话的时间
     connection.execute(load_sql(_TOUCH_SESSION_SQL, sessions=RefundTables.SESSIONS), {"session_id": session_id})
+    # endregion
+
+
+# 读取指定会话和回复序号关联的偏好待办，未提出后续问题时返回 None。
+def get_preference_follow_up(connection: Connection, *, session_id: str, sequence: int) -> PreferenceFollowUpRecord | None:
+
+    # region 获取并校验助手回复对应的偏好待办
+    row = connection.execute(load_sql(_GET_PREFERENCE_FOLLOW_UP_SQL, follow_ups=RefundTables.PREFERENCE_FOLLOW_UPS),
+                             {"session_id": session_id, "sequence": sequence}).mappings().one_or_none()
+    return PreferenceFollowUpRecord.model_validate(dict(row)) if row is not None else None
+    # endregion
+
+
+# 将实际提出的偏好问题与当前事务中的助手原文关联。
+def insert_preference_follow_up(
+    connection: Connection, *, session_id: str, sequence: int, follow_up: PreferenceFollowUp,
+) -> None:
+
+    # region 在助手回复的事务中写入结构化待办
+    connection.execute(load_sql(_INSERT_PREFERENCE_FOLLOW_UP_SQL, follow_ups=RefundTables.PREFERENCE_FOLLOW_UPS),
+                       {"session_id": session_id, "sequence": sequence, **follow_up.model_dump(mode="json")})
     # endregion
