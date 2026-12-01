@@ -1,5 +1,6 @@
 """从 JSON 加载演示服务配置。"""
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
@@ -8,7 +9,7 @@ from urllib.parse import urlsplit
 from pydantic import AfterValidator, AnyHttpUrl, ConfigDict, PositiveInt, StringConstraints, TypeAdapter
 
 from config.demo import DEMO_DATABASE
-from config.limits import ConnectionLimits, PolicyLimits
+from config.limits import ConnectionLimits, OrderPreferenceLimits, PolicyLimits
 from model.base import StrictModel
 
 DEFAULT_PATH = Path(__file__).with_name("local.json")
@@ -137,6 +138,8 @@ class AppConfig:
     embedding: EmbeddingConfig | None = None
     # 政策候选重排使用的模型，启用政策时必填。
     reranker: RerankerConfig | None = None
+    # Mem0 集合前缀；为空时两个偏好设置路径均关闭。
+    order_preference_collection_prefix: str | None = None
 
 
 # 校验 MCP 凭据为足够长且可安全放入 HTTP 请求头的字符串。
@@ -163,7 +166,8 @@ def load_config(path: str | Path | None = None) -> AppConfig:
                            policy=PolicyConfig(**data["policy"]) if "policy" in data else None,
                            embedding=EmbeddingConfig.model_validate(data["embedding"]) if "embedding" in data else None,
                            reranker=RerankerConfig.model_validate(data["reranker"]) if "reranker" in data else None,
-                           refund_policy_events_dir=data.get("refund_policy_events_dir"))
+                           refund_policy_events_dir=data.get("refund_policy_events_dir"),
+                           order_preference_collection_prefix=data.get("order_preference_collection_prefix"))
         # endregion
 
         # region 校验 MySQL 和 MCP 连接字段及端口
@@ -234,6 +238,29 @@ def load_config(path: str | Path | None = None) -> AppConfig:
             )
         ):
             raise ValueError
+        # endregion
+
+        # region 两条偏好设置路径共享同一个配置和服务依赖
+        prefix = config.order_preference_collection_prefix
+        if (
+            # 提供前缀表示希望使用 Mem0 路径。
+            prefix is not None
+            and (
+                # 集合命名不是字符串。
+                not isinstance(prefix, str)
+                # 集合命名无法使用 Milvus 允许的字符创建。
+                or re.fullmatch(OrderPreferenceLimits.COLLECTION_PREFIX_PATTERN, prefix) is None
+                # 未配置 Milvus 连接。
+                or config.policy is None
+                # 未配置向量编码模型。
+                or config.embedding is None
+            )
+        ):
+
+            # region 依赖不完整时拒绝加载两条设置路径
+            raise ValueError
+            # endregion
+
         return config
         # endregion
 

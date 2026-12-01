@@ -11,7 +11,6 @@ from model.orders.query import OrderQueryResult
 from model.policy.search import PolicyCatalogRevision, PolicySearchResult
 from model.policy.evidence import PolicyEvidence
 from model.base import status_schema
-from model.refund.preference import DetailValue
 from model.refund.status import (
     ConversationIntent, ConversationRole, InvestigationKind, ObservationStatus, OrderGoal, PolicyRequest, ReplanAction,
     RefundQualification,
@@ -188,21 +187,13 @@ class OrderTurn(StrictModel):
     trace_id: str
     # 本轮原始用户消息位置，调用方未持久化该消息时显式传入 None。
     refund_source: RefundTurnSource | None
-    # Host 分离偏好内容后的业务请求。为空时使用本轮消费者原文。
-    business_text: str = ""
-    # Host 从本轮补号确定的订单状态查询目标，普通消息和资格咨询为 None。
-    status_order_id: str | None = None
 
 
 # 描述节点可以写入的字段。省略字段表示保留旧值，显式传入 None 表示清空。
 class OrderStateUpdate(StrictModel):
     # 本轮识别出的消费者意图、订单号和查询目标。
     decision: ConversationDecision | None = None
-    # 本轮业务意图识别失败时为 True，混合请求据此说明业务和偏好操作的不同结果。
-    intent_failed: bool = False
-    # Host 为本次订单状态答复选定的详略，None 采用默认格式。
-    response_detail: DetailValue | None = None
-    # 本轮查看订单状态需要补充编号，供 Host 决定是否保留答复详略。
+    # 上次状态查询仍等待消费者补充演示订单编号。
     status_number_required: bool = False
     # 本轮查单和政策检索的调查步骤。
     plan: InvestigationPlan | None = None
@@ -224,6 +215,8 @@ class OrderStateUpdate(StrictModel):
     policy_qualification: Annotated[RefundQualification, BeforeValidator(RefundQualification)] | None = None
     # 缺少订单号时暂存的资格咨询问题，等待同会话补充。
     eligibility_question: str | None = None
+    # 业务意图已确定本轮接续此前的资格补号，用于保留同轮附带的顺序习惯。
+    eligibility_question_continued: bool = False
     # 本轮要回答的问题；补充订单号时恢复为原资格问题。
     question: str = ""
     # 政策依据不足时用于正式条款补查的查询文本。

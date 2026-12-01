@@ -16,7 +16,7 @@ class ConversationIntent(StrEnum):
     REFUND_REQUEST = "refund_request"  # 明确请求办理退款，包括满足条件时办理的请求。
     CANCEL = "cancel"  # 请求取消尚未执行的退款办理。
     CHANGE_ORDER = "change_order"  # 请求更换本次退款办理的目标订单。
-    MEMORY_REQUEST = "memory_request"  # 请求查看、保存、更正或删除长期偏好。
+    MEMORY_REQUEST = "memory_request"  # 单独提出旧详略要求或回应历史详略确认。
     OUT_OF_SCOPE = "out_of_scope"  # 请求超出退款演示支持的业务范围。
     UNCLEAR = "unclear"  # 当前消息不足以确定意图，例如无法区分咨询和办理，需要先澄清。
 
@@ -44,7 +44,7 @@ class OrderIdExtractionStatus(StrEnum):
 
 # 标记本轮意图判断及其模型提取观测事件。
 class IntentEvent(StrEnum):
-    DECISION = "intent"  # 记录应用采用的意图和独立解析的偏好命令。
+    DECISION = "intent"  # 记录应用采用的本轮业务意图。
     ORDER_ID_EXTRACTION = "order_id_extraction"  # 记录模型返回的原样编号、提取状态和原文依据。
 
 

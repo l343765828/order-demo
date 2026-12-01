@@ -1,0 +1,256 @@
+import json
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import httpx
+import pytest
+from langgraph.checkpoint.memory import InMemorySaver
+
+from config import load_config
+from config.limits import OrderPreferenceLimits
+from implementations.refund import host
+from implementations.refund.mem0_order_preferences import Mem0OrderPreferences
+from interfaces.refund.order_preference import OrderPreferencePublicationUnconfirmed
+from model.orders.presentation import OrderFact
+from model.orders.query import OrderQueryResult
+from model.refund.flow import OrderToolEvent
+from model.refund.order_preference import ActiveOrderPreference
+
+
+EXPLICIT = "以后查到订单未发货时，把发货状态放在订单号后第一项。"
+CANDIDATE = "查询尚未发货的订单时，希望紧接订单号展示发货状态。"
+DEFAULT_REPLY = "订单 DEMO-1001：已支付，未发货，无模拟退款记录，实付 19900 分。"
+SHIPPING_FIRST = "订单 DEMO-1001：未发货，已支付，无模拟退款记录，实付 19900 分。"
+HABIT = "我平时查到订单未发货时，想在订单号后第一项看到发货状态。"
+CONFIRMATION = "以后查询未发货的订单时，要在订单号后第一项展示发货状态吗？"
+
+
+@pytest.mark.parametrize(("source", "authorization_quote", "candidate_first", "expected_reply"), [
+    (EXPLICIT, "订单未发货", OrderFact.SHIPPING, SHIPPING_FIRST),
+    (EXPLICIT, "订单迟迟未发货", OrderFact.SHIPPING, DEFAULT_REPLY),
+    (EXPLICIT, "订单未发货", OrderFact.PAID_AMOUNT, DEFAULT_REPLY),
+    (HABIT, "未发货的订单", OrderFact.SHIPPING, SHIPPING_FIRST),
+])
+def test_cli_only_publishes_supported_reviewed_candidate_after_reply(
+    monkeypatch, capsys, source, authorization_quote, candidate_first, expected_reply,
+):
+    saver = InMemorySaver()
+    histories = {}
+    follow_ups = {}
+    published = []
+
+    def open_session(session, _consumer):
+        messages = histories.setdefault(session, [])
+
+        def append(message, *, order_preference_follow_up=None):
+            messages.append(message)
+            if order_preference_follow_up is not None:
+                follow_ups[session, len(messages)] = order_preference_follow_up
+            return len(messages)
+
+        return nullcontext(SimpleNamespace(
+            session_id=session, history=lambda: list(messages), append=append,
+            order_preference_follow_up=lambda sequence: follow_ups.get((session, sequence)),
+            order_preference_revision=lambda sequence: f"{len(histories):03d}:{sequence:03d}",
+        ))
+
+    def extract(consumer, messages):
+        assert consumer == "DEMO-USER-01"
+        expected = ([('assistant', CONFIRMATION), ('user', '好，以后就这样。')]
+                    if source == HABIT else [('user', EXPLICIT)])
+        assert [(message.role, message.content) for message in messages] == expected
+        assert histories["source"][-1].role == "assistant"
+        assert "会话：source" in capsys.readouterr().out
+        return [CANDIDATE]
+
+    def publish(consumer, candidate, *, revision):
+        published.append((consumer, candidate))
+        return "active-1"
+
+    def delete(consumer, *, revision):
+        published[:] = [(owner, text) for owner, text in published if owner != consumer]
+        return True
+
+    preferences = SimpleNamespace(
+        extract=extract, publish=publish, delete=delete, reserve=lambda consumer, revision: True,
+        list_current=lambda consumer: [ActiveOrderPreference(identifier="active-1", text=text)
+                                       for owner, text in published if owner == consumer],
+        recall=lambda consumer, _question: [ActiveOrderPreference(identifier="active-1", text=text)
+                                             for owner, text in published if owner == consumer],
+    )
+
+    def decide(schema, prompt):
+        match schema.__name__:
+            case "OrderPreferenceIntent":
+                message = json.loads(prompt.rsplit("\n", 1)[-1])[-1]["content"]
+                quoted_explicit = message if message == EXPLICIT or "跨境" in message else None
+                value = {"explicit_quote": quoted_explicit, "context_quote": None,
+                         "temporary_first": None, "unsupported_or_private": False}
+            case "OrderPreferenceConversationIntent":
+                message = json.loads(prompt.rsplit("\n", 1)[-1])[-1]["content"]
+                value = {"explicit_quote": None, "context_quote": None,
+                         "temporary_first": None, "unsupported_or_private": False,
+                         "habit_quote": HABIT if HABIT in message else None,
+                         "habit_unshipped_quote": "订单未发货" if HABIT in message else None,
+                         "habit_position_quote": "在订单号后第一项看到发货状态" if HABIT in message else None,
+                         "habit": "confirm" if HABIT in message else None,
+                         "status_number_reply": message == "是 DEMO-1001，谢谢。",
+                         "affirmation_quote": message if message == "好，以后就这样。" or "依旧" in message
+                         else "是" if message.startswith("是") else None}
+            case "OrderPreferenceAnswersConfirmation":
+                message = json.loads(prompt.rsplit("\n", 1)[-1])[-1]["content"]
+                value = {"confirms_unchanged": message == "好，以后就这样。"}
+            case "OrderPreferenceManagementIntent":
+                message = json.loads(prompt.rsplit("\n", 1)[-1])
+                action = {"查看我的查单顺序偏好。": "view", "删除我的查单顺序偏好。": "delete"}.get(message)
+                value = {"action": action, "quote": message if action else None}
+            case "OrderPreferenceStatusNumberReply":
+                value = {"status_number_reply": json.loads(prompt.rsplit("\n", 1)[-1]) == "是 DEMO-1001，谢谢。"}
+            case "OrderPreferenceReview":
+                value = {"same_scenario": True, "same_exceptions": True, "same_position": True,
+                         "candidate_first_after_order_id": candidate_first.value}
+            case "OrderPreferenceApplicability":
+                text = json.loads(prompt.rsplit("\n", 1)[-1])
+                quote = authorization_quote if text != CANDIDATE else "尚未发货的订单"
+                value = {"unshipped_condition_quote": quote, "when_unshipped": "always",
+                         "when_shipped": "never", "other_fact_quote": None}
+            case "OrderPreferenceProposal":
+                value = {"identifier": "active-1", "fields": ["order_id", "shipping_status", "payment_status",
+                                                              "refund_status", "paid_amount_fen"]}
+            case "IntentDecision":
+                current = json.loads(prompt.rsplit("\n", 1)[-1])[-1]["content"]
+                assert current != EXPLICIT, "独立的顺序要求不应进入查单或政策业务图"
+                is_order = "DEMO-1001" in current
+                asks_status = is_order or current.startswith("帮我查订单状态")
+                value = {"intent": "order_question" if asks_status else "out_of_scope",
+                         "order_id": "DEMO-1001" if is_order else None, "order_goal": "status" if asks_status else None,
+                         "order_id_status": "extracted" if is_order else "missing",
+                         "order_id_evidence": current if is_order else None, "continues_eligibility_question": False}
+            case "InvestigationPlan":
+                value = {"steps": [{"step_id": "order", "kind": "inspect_order", "order_id": "DEMO-1001",
+                                    "depends_on": [], "completion": "读取本人订单"}]}
+        return schema.model_validate(value)
+
+    def investigate(step, trace, _emit, **_kwargs):
+        return OrderToolEvent(event_id="order", trace_id=trace, model_tool_call_id="call", order_id=step.order_id,
+                              result=OrderQueryResult.model_validate({"status": "found", "order": {
+                                  "order_id": "DEMO-1001", "payment_status": "paid", "shipping_status": "unshipped",
+                                  "refund_status": "not_refunded", "paid_amount_fen": 19900,
+                              }}))
+
+    monkeypatch.setattr(host, "QwenDecider", lambda *_: decide)
+    monkeypatch.setattr(host, "execute_order", investigate)
+
+    def turn(session, message):
+        with httpx.Client() as http, ThreadPoolExecutor(max_workers=1) as executor:
+            result = host.run_cli(SimpleNamespace(session=session, message=message, history=False), saver, http,
+                                  settings=load_config(), conversations=SimpleNamespace(
+                                      open=open_session, order_preference_lock=lambda _: nullcontext(True),
+                                  ),
+                                  dispatches=Mock(), order_preferences=preferences, preference_executor=executor)
+        assert result == 0
+        return histories[session][-1].content
+
+    if source == HABIT:
+        assert turn("source", HABIT) == CONFIRMATION
+        assert published == []
+        turn("other", "是")
+        assert turn("declined", HABIT) == CONFIRMATION
+        turn("declined", "不用以后沿用。")
+        turn("declined", "是")
+        assert turn("interrupted", HABIT) == CONFIRMATION
+        assert turn("interrupted", "查一下 DEMO-1001") == DEFAULT_REPLY
+        turn("interrupted", "是")
+        assert turn("qualified", HABIT) == CONFIRMATION
+        turn("qualified", "是，但只限跨境订单。")
+        assert turn("qualified_entire", HABIT) == CONFIRMATION
+        turn("qualified_entire", "是的。跨境单依旧照原来的答法。")
+        assert "编号" in turn("number", "帮我查订单状态。" + HABIT)
+        assert turn("number", "是 DEMO-1001，谢谢。") == f"{DEFAULT_REPLY}\n{CONFIRMATION}"
+        assert "编号" in turn("new_query", "帮我查订单状态。" + HABIT)
+        assert turn("new_query", "先不查原来的了，改查 DEMO-1001。") == DEFAULT_REPLY
+        assert published == []
+        turn("source", "好，以后就这样。")
+    else:
+        turn("source", EXPLICIT)
+    expected_records = [("DEMO-USER-01", CANDIDATE)] if expected_reply == SHIPPING_FIRST else []
+    assert published == expected_records
+    assert turn("new", "查一下 DEMO-1001") == expected_reply
+    if source == HABIT:
+        assert turn("management", "查看我的查单顺序偏好。") == CANDIDATE
+        assert turn("management", "删除我的查单顺序偏好。") == "已删除订单状态答复顺序偏好。"
+        assert turn("new", "查看我的查单顺序偏好。") == "尚未设置订单状态答复顺序偏好。"
+        assert turn("new", "查一下 DEMO-1001") == DEFAULT_REPLY
+
+
+def test_publish_reports_unknown_when_authority_cannot_confirm_lost_receipt():
+    active = Mock()
+    active.get_all.return_value = {"results": []}
+    active.add.return_value = {"results": [{"id": "pending-1", "memory": CANDIDATE}]}
+    active.update.side_effect = TimeoutError()
+    active.get.side_effect = TimeoutError()
+    preferences = Mem0OrderPreferences(Mock(), active)
+
+    with pytest.raises(OrderPreferencePublicationUnconfirmed):
+        preferences.publish("DEMO-USER-01", CANDIDATE, revision="01")
+
+
+def test_publish_recovers_lost_receipt_when_authority_confirms_activation():
+    active = Mock()
+    active.get_all.return_value = {"results": []}
+    active.add.return_value = {"results": [{"id": "pending-1", "memory": CANDIDATE}]}
+    active.update.side_effect = TimeoutError()
+    active.get.return_value = {"id": "pending-1", "memory": CANDIDATE, "user_id": "DEMO-USER-01",
+                               "metadata": {OrderPreferenceLimits.ACTIVATION_METADATA: "active",
+                                            OrderPreferenceLimits.CURRENT_METADATA: True,
+                                            OrderPreferenceLimits.LATEST_AUTHORIZATION_METADATA: "01",
+                                            OrderPreferenceLimits.REVISION_METADATA: "01"}}
+
+    assert Mem0OrderPreferences(Mock(), active).publish("DEMO-USER-01", CANDIDATE, revision="01") == "pending-1"
+
+
+def test_mem0_delete_and_correction_reject_late_or_replayed_publication():
+    class MemoryBoundary:
+        def __init__(self):
+            self.rows = {}
+
+        def add(self, candidate, *, user_id, infer, metadata):
+            identifier = f"memory-{len(self.rows) + 1}"
+            row = {"id": identifier, "memory": candidate, "user_id": user_id, "metadata": metadata.copy()}
+            self.rows[identifier] = row
+            return {"results": [row]}
+
+        def update(self, identifier, *, text=None, metadata):
+            row = self.rows[identifier]
+            if text is not None:
+                row["memory"] = text
+            row["metadata"].update(metadata)
+
+        def get(self, identifier):
+            return self.rows.get(identifier)
+
+        def get_all(self, *, filters):
+            return {"results": [row for row in self.rows.values() if row["user_id"] == filters["user_id"]]}
+
+    active = MemoryBoundary()
+    store = Mem0OrderPreferences(Mock(), active)
+    owner = "DEMO-USER-01"
+    other = "DEMO-USER-02"
+    revised = "未发货的订单，请紧跟单号报告发货状态。"
+    assert store.publish(owner, CANDIDATE, revision="01")
+    assert store.publish(other, CANDIDATE, revision="02")
+    assert store.publish(owner, revised, revision="04")
+    assert store.publish(owner, CANDIDATE, revision="03") is None
+    assert store.publish(owner, revised, revision="04") is None
+    assert [record.text for record in store.list_current(owner)] == [revised]
+    assert not store.delete(owner, revision="03")
+    assert [record.text for record in store.list_current(owner)] == [revised]
+    assert store.reserve(owner, revision="05")
+    assert store.publish(owner, CANDIDATE, revision="04.5") is None
+    assert [record.text for record in store.list_current(owner)] == [revised]
+    assert store.delete(owner, revision="06")
+    assert store.publish(owner, CANDIDATE, revision="05") is None
+    assert store.list_current(owner) == []
+    assert [record.text for record in store.list_current(other)] == [CANDIDATE]

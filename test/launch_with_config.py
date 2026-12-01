@@ -3,34 +3,44 @@
 import json
 import runpy
 import sys
+from enum import StrEnum
 from pathlib import Path
+
+
+class CaptureEvent(StrEnum):
+    INTENT = "intent_model_response"
+    ORDER_PREFERENCE = "order_preference_model_response"
 
 
 def application_command(module: str, config_path: Path, *app_args: str) -> list[str]:
     return [sys.executable, str(Path(__file__).resolve()), module, str(config_path), *app_args]
 
 
-def capture_preference_responses():
+def capture_schema_responses(event, *schemas):
     from implementations.refund import host
-    from model.refund.preference import PreferenceEvent, PreferenceRecognition
     from utils.events import log_event
 
     create_client = host.create_qwen_client
+    by_name = {
+        (schema.model_json_schema().get("title", schema.__name__), frozenset(schema.model_fields)): schema
+        for schema in schemas
+    }
 
     def capture(response):
         payload = json.loads(response.request.content)
-        schema = payload.get("response_format", {}).get("json_schema", {}).get("name")
-        if schema != PreferenceRecognition.__name__ or not response.is_success:
+        contract = payload.get("response_format", {}).get("json_schema", {})
+        schema = by_name.get((contract.get("name"), frozenset(contract.get("schema", {}).get("properties", {}))))
+        if schema is None or not response.is_success:
             return
         response.read()
         choices = response.json().get("choices", [])
         raw = choices[0]["message"].get("content") if choices else None
         try:
-            PreferenceRecognition.model_validate_json(raw)
+            schema.model_validate_json(raw)
         except ValueError:
-            log_event(PreferenceEvent.RECOGNITION.value, raw=raw, valid=False)
+            log_event(event.value, raw=raw, valid=False, schema=schema.__name__)
         else:
-            log_event(PreferenceEvent.RECOGNITION.value, raw=raw, valid=True)
+            log_event(event.value, raw=raw, valid=True, schema=schema.__name__)
 
     def create(config, *, http_client):
         http_client.event_hooks["response"].append(capture)
@@ -45,8 +55,10 @@ if __name__ == "__main__":
 
     launcher, module, config_path, *app_args = sys.argv
     use_config(config_path)
-    if module == "cli" and app_args[:1] == ["--capture-preference-model"]:
-        capture_preference_responses()
+    if module == "cli" and app_args[:1] == ["--capture-intent-model"]:
+        from model.refund.intent import IntentDecision
+
+        capture_schema_responses(CaptureEvent.INTENT, IntentDecision)
         app_args = app_args[1:]
     sys.argv = [launcher, *app_args]
     runpy.run_module(module, run_name="__main__", alter_sys=True)

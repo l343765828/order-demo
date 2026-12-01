@@ -91,7 +91,9 @@ class IntentResolution(StrictModel):
     decision: ConversationDecision | None = None
     # 需要消费者补充订单号的资格咨询问题，无待补充问题时为 None。
     eligibility_question: str | None = None
-    # 本轮缺少要查询状态的订单编号，需要询问消费者补号。
+    # 本轮已接续此前待补号的资格咨询，供会话待办接续时使用。
+    eligibility_question_continued: bool = False
+    # 当前会话要继续询问状态查询所需的订单编号。
     status_number_required: bool = False
     # 无需继续调查时直接回复消费者，仍需调查时为 None。
     reply: str | None = None

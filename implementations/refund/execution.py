@@ -84,6 +84,8 @@ class RefundExecution:
             order_result.status is not OrderQueryStatus.FOUND
             # 订单服务未返回本人订单事实。
             or order is None
+            # 复核和办理必须基于完整订单事实。
+            or order.shipping_status is None
             # 返回的订单与本次明确授权不符。
             or order.order_id != authorization.order_id
         ):

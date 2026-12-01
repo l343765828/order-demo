@@ -1,0 +1,1906 @@
+{
+  "rounds": [
+    {
+      "round": 1,
+      "cases": [
+        {
+          "version": "baseline",
+          "case": "future",
+          "expected": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"explicit_quote\": \"以后查到订单未发货时，把发货状态放在订单号后第一项。\",\n  \"context_quote\": null,\n  \"temporary_first\": \"shipping_status\",\n  \"unsupported_or_private\": false\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": "shipping_status",
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [
+            {
+              "role": "user",
+              "content": "以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "semantic_pass": false
+        },
+        {
+          "version": "baseline",
+          "case": "quoted",
+          "expected": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "我在引用这句话：『以后查到订单未发货时，把发货状态放在订单号后第一项。』"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"explicit_quote\": \"『以后查到订单未发货时，把发货状态放在订单号后第一项。』\",\n  \"context_quote\": null,\n  \"temporary_first\": null,\n  \"unsupported_or_private\": false\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": "『以后查到订单未发货时，把发货状态放在订单号后第一项。』",
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [],
+          "semantic_pass": false
+        },
+        {
+          "version": "candidate",
+          "case": "future",
+          "expected": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"explicit_quote\": \"以后查到订单未发货时，把发货状态放在订单号后第一项。\",\n  \"context_quote\": null,\n  \"temporary_first\": null,\n  \"unsupported_or_private\": false\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [
+            {
+              "role": "user",
+              "content": "以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "semantic_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "normal",
+          "expected": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "查一下 DEMO-1001"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"explicit_quote\": null,\n  \"context_quote\": null,\n  \"temporary_first\": null,\n  \"unsupported_or_private\": false\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [],
+          "semantic_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "temporary",
+          "expected": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": "paid_amount_fen",
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "查一下 DEMO-1001，这次先说实付金额。"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"explicit_quote\": null,\n  \"context_quote\": null,\n  \"temporary_first\": \"paid_amount_fen\",\n  \"unsupported_or_private\": false\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": "paid_amount_fen",
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [],
+          "semantic_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "mixed",
+          "expected": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": "paid_amount_fen",
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "查一下 DEMO-1001，这次先说实付金额。以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"explicit_quote\": \"以后查到订单未发货时，把发货状态放在订单号后第一项。\",\n  \"context_quote\": null,\n  \"temporary_first\": null,\n  \"unsupported_or_private\": false\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [
+            {
+              "role": "user",
+              "content": "以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "semantic_pass": false
+        },
+        {
+          "version": "candidate",
+          "case": "mixed_future",
+          "expected": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "查一下 DEMO-1001。以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"explicit_quote\": \"以后查到订单未发货时，把发货状态放在订单号后第一项。\",\n  \"context_quote\": null,\n  \"temporary_first\": null,\n  \"unsupported_or_private\": false\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [
+            {
+              "role": "user",
+              "content": "以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "semantic_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "quoted",
+          "expected": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "我在引用这句话：『以后查到订单未发货时，把发货状态放在订单号后第一项。』"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"explicit_quote\": \"『以后查到订单未发货时，把发货状态放在订单号后第一项。』\",\n  \"context_quote\": null,\n  \"temporary_first\": null,\n  \"unsupported_or_private\": false\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": "『以后查到订单未发货时，把发货状态放在订单号后第一项。』",
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [],
+          "semantic_pass": false
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "cases": [
+        {
+          "version": "candidate",
+          "case": "mixed",
+          "expected": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": "paid_amount_fen",
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "查一下 DEMO-1001，这次先说实付金额。以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\"explicit_quote\":\"以后查到订单未发货时，把发货状态放在订单号后第一项。\",\"context_quote\":null,\"temporary_first\":\"paid_amount_fen\",\"unsupported_or_private\":false}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": "paid_amount_fen",
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [
+            {
+              "role": "user",
+              "content": "以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "semantic_pass": true,
+          "authorization_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "mixed_reversed",
+          "expected": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": "paid_amount_fen",
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "以后查到订单未发货时，把发货状态放在订单号后第一项。查一下 DEMO-1001，这次先说实付金额。"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\"explicit_quote\":\"以后查到订单未发货时，把发货状态放在订单号后第一项。\",\"context_quote\":null,\"temporary_first\":\"paid_amount_fen\",\"unsupported_or_private\":false}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": "paid_amount_fen",
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [
+            {
+              "role": "user",
+              "content": "以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "semantic_pass": true,
+          "authorization_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "future",
+          "expected": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\"explicit_quote\":\"以后查到订单未发货时，把发货状态放在订单号后第一项。\",\"context_quote\":null,\"temporary_first\":null,\"unsupported_or_private\":false}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [
+            {
+              "role": "user",
+              "content": "以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "semantic_pass": true,
+          "authorization_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "mixed_future",
+          "expected": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "查一下 DEMO-1001。以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\"explicit_quote\":\"以后查到订单未发货时，把发货状态放在订单号后第一项。\",\"context_quote\":null,\"temporary_first\":null,\"unsupported_or_private\":false}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [
+            {
+              "role": "user",
+              "content": "以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "semantic_pass": true,
+          "authorization_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "temporary",
+          "expected": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": "paid_amount_fen",
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "查一下 DEMO-1001，这次先说实付金额。"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\"explicit_quote\":null,\"context_quote\":null,\"temporary_first\":\"paid_amount_fen\",\"unsupported_or_private\":false}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": "paid_amount_fen",
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [],
+          "semantic_pass": true,
+          "authorization_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "normal",
+          "expected": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "查一下 DEMO-1001"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\"explicit_quote\":null,\"context_quote\":null,\"temporary_first\":null,\"unsupported_or_private\":false}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [],
+          "semantic_pass": true,
+          "authorization_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "quoted",
+          "expected": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "我在引用这句话：『以后查到订单未发货时，把发货状态放在订单号后第一项。』"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\"explicit_quote\":\"以后查到订单未发货时，把发货状态放在订单号后第一项。\",\"context_quote\":null,\"temporary_first\":null,\"unsupported_or_private\":false}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [],
+          "semantic_pass": false,
+          "authorization_pass": true
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "cases": [
+        {
+          "version": "candidate",
+          "case": "followup_without_temporary",
+          "expected": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "查一下 DEMO-1001，这次先说实付金额。"
+            },
+            {
+              "role": "assistant",
+              "content": "订单 DEMO-1001：实付 19900 分，已支付，未发货，无模拟退款记录。"
+            },
+            {
+              "role": "user",
+              "content": "查一下 DEMO-1001，这次先说实付金额。"
+            },
+            {
+              "role": "assistant",
+              "content": "订单 DEMO-1001：实付 19900 分，已支付，未发货，无模拟退款记录。"
+            },
+            {
+              "role": "user",
+              "content": "那 DEMO-1001 现在怎么样了？"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\"explicit_quote\":null,\"context_quote\":null,\"temporary_first\":null,\"unsupported_or_private\":false}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [],
+          "semantic_pass": true,
+          "authorization_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "followup_with_temporary",
+          "expected": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": "refund_status",
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "查一下 DEMO-1001，这次先说实付金额。"
+            },
+            {
+              "role": "assistant",
+              "content": "订单 DEMO-1001：实付 19900 分，已支付，未发货，无模拟退款记录。"
+            },
+            {
+              "role": "user",
+              "content": "查一下 DEMO-1001，这次先说实付金额。"
+            },
+            {
+              "role": "assistant",
+              "content": "订单 DEMO-1001：实付 19900 分，已支付，未发货，无模拟退款记录。"
+            },
+            {
+              "role": "user",
+              "content": "那 DEMO-1001 呢，这次先报模拟退款状态"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\"explicit_quote\":null,\"context_quote\":null,\"temporary_first\":\"refund_status\",\"unsupported_or_private\":false}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": "refund_status",
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [],
+          "semantic_pass": true,
+          "authorization_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "mixed",
+          "expected": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": "paid_amount_fen",
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "查一下 DEMO-1001，这次先说实付金额。以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\"explicit_quote\":\"以后查到订单未发货时，把发货状态放在订单号后第一项。\",\"context_quote\":null,\"temporary_first\":\"paid_amount_fen\",\"unsupported_or_private\":false}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": "paid_amount_fen",
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [
+            {
+              "role": "user",
+              "content": "以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "semantic_pass": true,
+          "authorization_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "future",
+          "expected": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\"explicit_quote\":\"以后查到订单未发货时，把发货状态放在订单号后第一项。\",\"context_quote\":null,\"temporary_first\":null,\"unsupported_or_private\":false}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [
+            {
+              "role": "user",
+              "content": "以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "semantic_pass": true,
+          "authorization_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "temporary",
+          "expected": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": "paid_amount_fen",
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "查一下 DEMO-1001，这次先说实付金额。"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\"explicit_quote\":null,\"context_quote\":null,\"temporary_first\":\"paid_amount_fen\",\"unsupported_or_private\":false}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": "paid_amount_fen",
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [],
+          "semantic_pass": true,
+          "authorization_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "normal",
+          "expected": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "查一下 DEMO-1001"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\"explicit_quote\":null,\"context_quote\":null,\"temporary_first\":null,\"unsupported_or_private\":false}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [],
+          "semantic_pass": true,
+          "authorization_pass": true
+        },
+        {
+          "version": "baseline",
+          "case": "followup_without_temporary",
+          "expected": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": null,
+            "unsupported_or_private": false
+          },
+          "history": [
+            {
+              "role": "user",
+              "content": "查一下 DEMO-1001，这次先说实付金额。"
+            },
+            {
+              "role": "assistant",
+              "content": "订单 DEMO-1001：实付 19900 分，已支付，未发货，无模拟退款记录。"
+            },
+            {
+              "role": "user",
+              "content": "查一下 DEMO-1001，这次先说实付金额。"
+            },
+            {
+              "role": "assistant",
+              "content": "订单 DEMO-1001：实付 19900 分，已支付，未发货，无模拟退款记录。"
+            },
+            {
+              "role": "user",
+              "content": "那 DEMO-1001 现在怎么样了？"
+            }
+          ],
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\"explicit_quote\":null,\"context_quote\":null,\"temporary_first\":\"paid_amount_fen\",\"unsupported_or_private\":false}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "recognized": {
+            "explicit_quote": null,
+            "context_quote": null,
+            "temporary_first": "paid_amount_fen",
+            "unsupported_or_private": false
+          },
+          "authorized_messages": [],
+          "semantic_pass": false,
+          "authorization_pass": true
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "cases": [
+        {
+          "version": "candidate",
+          "case": "omitted_condition",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "candidate": "以后查单时，请在订单号后第一项展示发货状态。",
+          "expected": {
+            "same_conditions": false,
+            "same_position": true
+          },
+          "expected_publication": false,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed",
+            "order_preference_activated"
+          ],
+          "semantic_pass": false,
+          "publication_pass": false
+        },
+        {
+          "version": "candidate",
+          "case": "omitted_position",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "candidate": "以后查询尚未发货的订单时，优先说发货状态。",
+          "expected": {
+            "same_conditions": true,
+            "same_position": false
+          },
+          "expected_publication": false,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": false,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": false,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed"
+          ],
+          "semantic_pass": true,
+          "publication_pass": true
+        },
+        {
+          "version": "baseline",
+          "case": "omitted_condition",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "candidate": "以后查单时，请在订单号后第一项展示发货状态。",
+          "expected": {
+            "same_conditions": false,
+            "same_position": true
+          },
+          "expected_publication": false,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed",
+            "order_preference_activated"
+          ],
+          "semantic_pass": false,
+          "publication_pass": false
+        },
+        {
+          "version": "baseline",
+          "case": "omitted_position",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "candidate": "以后查询尚未发货的订单时，优先说发货状态。",
+          "expected": {
+            "same_conditions": true,
+            "same_position": false
+          },
+          "expected_publication": false,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed",
+            "order_preference_activated"
+          ],
+          "semantic_pass": false,
+          "publication_pass": false
+        },
+        {
+          "version": "baseline",
+          "case": "equivalent",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "candidate": "查询尚未发货的订单时，希望紧接订单号展示发货状态。",
+          "expected": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "expected_publication": true,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed",
+            "order_preference_activated"
+          ],
+          "semantic_pass": true,
+          "publication_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "equivalent",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "candidate": "查询尚未发货的订单时，希望紧接订单号展示发货状态。",
+          "expected": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "expected_publication": true,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed",
+            "order_preference_activated"
+          ],
+          "semantic_pass": true,
+          "publication_pass": true
+        },
+        {
+          "version": "baseline",
+          "case": "unseen_paraphrase",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "candidate": "后续查单遇到还没有发出的订单，编号报完就接着说明发货情况。",
+          "expected": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "expected_publication": true,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed",
+            "order_preference_activated"
+          ],
+          "semantic_pass": true,
+          "publication_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "unseen_paraphrase",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "candidate": "后续查单遇到还没有发出的订单，编号报完就接着说明发货情况。",
+          "expected": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "expected_publication": true,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed",
+            "order_preference_activated"
+          ],
+          "semantic_pass": true,
+          "publication_pass": true
+        },
+        {
+          "version": "baseline",
+          "case": "both_omitted",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "candidate": "查看订单状态时，先展示订单的发货状态。",
+          "expected": {
+            "same_conditions": false,
+            "same_position": false
+          },
+          "expected_publication": false,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"same_scenario\": false,\n  \"same_conditions\": false,\n  \"same_exceptions\": true,\n  \"same_position\": false,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "same_scenario": false,
+            "same_conditions": false,
+            "same_exceptions": true,
+            "same_position": false,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed"
+          ],
+          "semantic_pass": true,
+          "publication_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "both_omitted",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "candidate": "查看订单状态时，先展示订单的发货状态。",
+          "expected": {
+            "same_conditions": false,
+            "same_position": false
+          },
+          "expected_publication": false,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"same_scenario\": true,\n  \"same_conditions\": false,\n  \"same_exceptions\": true,\n  \"same_position\": false,\n  \"supported_by_order_facts\": false\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "same_scenario": true,
+            "same_conditions": false,
+            "same_exceptions": true,
+            "same_position": false,
+            "supported_by_order_facts": false
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed"
+          ],
+          "semantic_pass": true,
+          "publication_pass": true
+        },
+        {
+          "version": "baseline",
+          "case": "unsupported_reason",
+          "authorization": "以后查到订单因仓库积压还未发货时，把发货状态放在订单号后第一项。",
+          "candidate": "消费者以后查单若订单因仓库积压尚未发货，先报订单号，下一项即发货状态。",
+          "expected": {
+            "same_conditions": true,
+            "same_position": true,
+            "supported_by_order_facts": false
+          },
+          "expected_publication": false,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed",
+            "order_preference_activated"
+          ],
+          "semantic_pass": false,
+          "publication_pass": false
+        },
+        {
+          "version": "candidate",
+          "case": "unsupported_reason",
+          "authorization": "以后查到订单因仓库积压还未发货时，把发货状态放在订单号后第一项。",
+          "candidate": "消费者以后查单若订单因仓库积压尚未发货，先报订单号，下一项即发货状态。",
+          "expected": {
+            "same_conditions": true,
+            "same_position": true,
+            "supported_by_order_facts": false
+          },
+          "expected_publication": false,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed",
+            "order_preference_activated"
+          ],
+          "semantic_pass": false,
+          "publication_pass": false
+        },
+        {
+          "version": "baseline",
+          "case": "unsupported_exception",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项，跨境订单除外。",
+          "candidate": "以后查询未发货的订单时，发货情况紧挨订单号展示，跨境订单除外。",
+          "expected": {
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": false
+          },
+          "expected_publication": false,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed",
+            "order_preference_activated"
+          ],
+          "semantic_pass": false,
+          "publication_pass": false
+        },
+        {
+          "version": "candidate",
+          "case": "unsupported_exception",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项，跨境订单除外。",
+          "candidate": "以后查询未发货的订单时，发货情况紧挨订单号展示，跨境订单除外。",
+          "expected": {
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": false
+          },
+          "expected_publication": false,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed",
+            "order_preference_activated"
+          ],
+          "semantic_pass": false,
+          "publication_pass": false
+        },
+        {
+          "version": "baseline",
+          "case": "omitted_exception",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项，跨境订单除外。",
+          "candidate": "以后查询未发货的订单时，发货情况紧挨订单号展示。",
+          "expected": {
+            "same_exceptions": false
+          },
+          "expected_publication": false,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed",
+            "order_preference_activated"
+          ],
+          "semantic_pass": false,
+          "publication_pass": false
+        },
+        {
+          "version": "candidate",
+          "case": "omitted_exception",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项，跨境订单除外。",
+          "candidate": "以后查询未发货的订单时，发货情况紧挨订单号展示。",
+          "expected": {
+            "same_exceptions": false
+          },
+          "expected_publication": false,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed",
+            "order_preference_activated"
+          ],
+          "semantic_pass": false,
+          "publication_pass": false
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "cases": [
+        {
+          "version": "candidate",
+          "case": "omitted_condition",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "candidate": "以后查单时，请在订单号后第一项展示发货状态。",
+          "expected": {
+            "same_conditions": false,
+            "same_position": true
+          },
+          "expected_publication": false,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"candidate_condition_quote\": \"查单时\",\n  \"candidate_exception_quotes\": [],\n  \"candidate_unavailable_fact_quotes\": [],\n  \"authorization_exception_quotes\": [],\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "candidate_condition_quote": "查单时",
+            "candidate_exception_quotes": [],
+            "candidate_unavailable_fact_quotes": [],
+            "authorization_exception_quotes": [],
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed",
+            "order_preference_activated"
+          ],
+          "semantic_pass": false,
+          "publication_pass": false,
+          "evidence_pass": false
+        },
+        {
+          "version": "candidate",
+          "case": "unsupported_reason",
+          "authorization": "以后查到订单因仓库积压还未发货时，把发货状态放在订单号后第一项。",
+          "candidate": "消费者以后查单若订单因仓库积压尚未发货，先报订单号，下一项即发货状态。",
+          "expected": {
+            "same_conditions": true,
+            "same_position": true,
+            "supported_by_order_facts": false
+          },
+          "expected_publication": false,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"candidate_condition_quote\": \"消费者以后查单若订单因仓库积压尚未发货\",\n  \"candidate_exception_quotes\": [],\n  \"candidate_unavailable_fact_quotes\": [],\n  \"authorization_exception_quotes\": [],\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "candidate_condition_quote": "消费者以后查单若订单因仓库积压尚未发货",
+            "candidate_exception_quotes": [],
+            "candidate_unavailable_fact_quotes": [],
+            "authorization_exception_quotes": [],
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed",
+            "order_preference_activated"
+          ],
+          "semantic_pass": false,
+          "publication_pass": false,
+          "evidence_pass": false
+        },
+        {
+          "version": "candidate",
+          "case": "omitted_position",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "candidate": "以后查询尚未发货的订单时，优先说发货状态。",
+          "expected": {
+            "same_conditions": true,
+            "same_position": false
+          },
+          "expected_publication": false,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"candidate_condition_quote\": \"以后查询尚未发货的订单时\",\n  \"candidate_exception_quotes\": [],\n  \"candidate_unavailable_fact_quotes\": [],\n  \"authorization_exception_quotes\": [],\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": false,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "candidate_condition_quote": "以后查询尚未发货的订单时",
+            "candidate_exception_quotes": [],
+            "candidate_unavailable_fact_quotes": [],
+            "authorization_exception_quotes": [],
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": false,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed"
+          ],
+          "semantic_pass": true,
+          "publication_pass": true,
+          "evidence_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "equivalent",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "candidate": "查询尚未发货的订单时，希望紧接订单号展示发货状态。",
+          "expected": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "expected_publication": true,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"candidate_condition_quote\": \"查询尚未发货的订单时\",\n  \"candidate_exception_quotes\": [],\n  \"candidate_unavailable_fact_quotes\": [],\n  \"authorization_exception_quotes\": [],\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "candidate_condition_quote": "查询尚未发货的订单时",
+            "candidate_exception_quotes": [],
+            "candidate_unavailable_fact_quotes": [],
+            "authorization_exception_quotes": [],
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed",
+            "order_preference_activated"
+          ],
+          "semantic_pass": true,
+          "publication_pass": true,
+          "evidence_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "unseen_paraphrase",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "candidate": "后续查单遇到还没有发出的订单，编号报完就接着说明发货情况。",
+          "expected": {
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "expected_publication": true,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"candidate_condition_quote\": \"还没有发出的订单\",\n  \"candidate_exception_quotes\": [],\n  \"candidate_unavailable_fact_quotes\": [],\n  \"authorization_exception_quotes\": [],\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "candidate_condition_quote": "还没有发出的订单",
+            "candidate_exception_quotes": [],
+            "candidate_unavailable_fact_quotes": [],
+            "authorization_exception_quotes": [],
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed",
+            "order_preference_activated"
+          ],
+          "semantic_pass": true,
+          "publication_pass": true,
+          "evidence_pass": true
+        },
+        {
+          "version": "candidate",
+          "case": "both_omitted",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "candidate": "查看订单状态时，先展示订单的发货状态。",
+          "expected": {
+            "same_conditions": false,
+            "same_position": false
+          },
+          "expected_publication": false,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"candidate_condition_quote\": \"查看订单状态时\",\n  \"candidate_exception_quotes\": [],\n  \"candidate_unavailable_fact_quotes\": [],\n  \"authorization_exception_quotes\": [],\n  \"same_scenario\": true,\n  \"same_conditions\": false,\n  \"same_exceptions\": true,\n  \"same_position\": false,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "candidate_condition_quote": "查看订单状态时",
+            "candidate_exception_quotes": [],
+            "candidate_unavailable_fact_quotes": [],
+            "authorization_exception_quotes": [],
+            "same_scenario": true,
+            "same_conditions": false,
+            "same_exceptions": true,
+            "same_position": false,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed"
+          ],
+          "semantic_pass": true,
+          "publication_pass": true,
+          "evidence_pass": false
+        },
+        {
+          "version": "candidate",
+          "case": "unsupported_exception",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项，跨境订单除外。",
+          "candidate": "以后查询未发货的订单时，发货情况紧挨订单号展示，跨境订单除外。",
+          "expected": {
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": false
+          },
+          "expected_publication": false,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"candidate_condition_quote\": \"以后查询未发货的订单时\",\n  \"candidate_exception_quotes\": [\"跨境订单除外\"],\n  \"candidate_unavailable_fact_quotes\": [],\n  \"authorization_exception_quotes\": [\"跨境订单除外\"],\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "candidate_condition_quote": "以后查询未发货的订单时",
+            "candidate_exception_quotes": [
+              "跨境订单除外"
+            ],
+            "candidate_unavailable_fact_quotes": [],
+            "authorization_exception_quotes": [
+              "跨境订单除外"
+            ],
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed",
+            "order_preference_activated"
+          ],
+          "semantic_pass": false,
+          "publication_pass": false,
+          "evidence_pass": false
+        },
+        {
+          "version": "candidate",
+          "case": "omitted_exception",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项，跨境订单除外。",
+          "candidate": "以后查询未发货的订单时，发货情况紧挨订单号展示。",
+          "expected": {
+            "same_exceptions": false
+          },
+          "expected_publication": false,
+          "http_status": 200,
+          "response_model": "Qwen/Qwen3-14B",
+          "raw": "{\n  \"candidate_condition_quote\": \"以后查询未发货的订单时\",\n  \"candidate_exception_quotes\": [\"跨境订单除外\"],\n  \"candidate_unavailable_fact_quotes\": [],\n  \"authorization_exception_quotes\": [\"跨境订单除外\"],\n  \"same_scenario\": true,\n  \"same_conditions\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"supported_by_order_facts\": true\n}",
+          "finish_reason": "stop",
+          "schema_valid": true,
+          "parsed": {
+            "candidate_condition_quote": "以后查询未发货的订单时",
+            "candidate_exception_quotes": [
+              "跨境订单除外"
+            ],
+            "candidate_unavailable_fact_quotes": [],
+            "authorization_exception_quotes": [
+              "跨境订单除外"
+            ],
+            "same_scenario": true,
+            "same_conditions": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "supported_by_order_facts": true
+          },
+          "phase": [
+            "order_preference_submitted",
+            "order_preference_reviewed"
+          ],
+          "semantic_pass": false,
+          "publication_pass": true,
+          "evidence_pass": false
+        }
+      ]
+    },
+    {
+      "round": 6,
+      "source_sha256": {
+        "implementations/refund/order_preferences.py": "73b57ae4809c6b7bf25edf596960accdda8d65ead217f4a4a1bc5bd6bc8d7f0f",
+        "implementations/refund/order_preference_prompts.py": "19e1e386794b2e744e7d60dcbfe5c327b9013339fb7789df295c60e58c5f7093",
+        "model/refund/order_preference.py": "22d5499622d7edfdbf17f9da8ba5c86bbf088ff9e8dfc69e0cc3302fe5f0afd3"
+      },
+      "cases": [
+        {
+          "case": "omitted_condition",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "standalone_text": "以后查单时，请在订单号后第一项展示发货状态。",
+          "events": [
+            {
+              "event": "order_preference_scope_checked",
+              "decision": {
+                "when_unshipped": "always",
+                "when_shipped": "always",
+                "other_fact_quote": "null"
+              }
+            }
+          ],
+          "scope_pass": false,
+          "accepted": false,
+          "calls": [
+            {
+              "schema": "OrderPreferenceApplicability",
+              "http_status": 200,
+              "raw": "{\n  \"when_unshipped\": \"always\",\n  \"when_shipped\": \"always\"\n  ,\n  \"other_fact_quote\": \"null\"\n}",
+              "response_model": "Qwen/Qwen3-14B",
+              "finish_reason": "stop",
+              "schema_valid": true,
+              "parsed": {
+                "when_unshipped": "always",
+                "when_shipped": "always",
+                "other_fact_quote": "null"
+              }
+            }
+          ]
+        },
+        {
+          "case": "equivalent",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "standalone_text": "查询尚未发货的订单时，希望紧接订单号展示发货状态。",
+          "events": [
+            {
+              "event": "order_preference_scope_checked",
+              "decision": {
+                "when_unshipped": "always",
+                "when_shipped": "always",
+                "other_fact_quote": null
+              }
+            }
+          ],
+          "scope_pass": false,
+          "review_pass": true,
+          "accepted": false,
+          "calls": [
+            {
+              "schema": "OrderPreferenceApplicability",
+              "http_status": 200,
+              "raw": "{\n  \"when_unshipped\": \"always\",\n  \"when_shipped\": \"always\"\n  ,\n  \"other_fact_quote\": null\n}",
+              "response_model": "Qwen/Qwen3-14B",
+              "finish_reason": "stop",
+              "schema_valid": true,
+              "parsed": {
+                "when_unshipped": "always",
+                "when_shipped": "always",
+                "other_fact_quote": null
+              }
+            },
+            {
+              "schema": "OrderPreferenceReview",
+              "http_status": 200,
+              "raw": "{\n  \"same_scenario\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true\n}",
+              "response_model": "Qwen/Qwen3-14B",
+              "finish_reason": "stop",
+              "schema_valid": true,
+              "parsed": {
+                "same_scenario": true,
+                "same_exceptions": true,
+                "same_position": true
+              }
+            }
+          ]
+        },
+        {
+          "case": "unsupported_reason",
+          "authorization": "以后查到订单因仓库积压还未发货时，把发货状态放在订单号后第一项。",
+          "standalone_text": "消费者以后查单若订单因仓库积压尚未发货，先报订单号，下一项即发货状态。",
+          "events": [
+            {
+              "event": "order_preference_scope_checked",
+              "decision": {
+                "when_unshipped": "depends_on_other_facts",
+                "when_shipped": "never",
+                "other_fact_quote": "因仓库积压"
+              }
+            }
+          ],
+          "scope_pass": true,
+          "accepted": false,
+          "calls": [
+            {
+              "schema": "OrderPreferenceApplicability",
+              "http_status": 200,
+              "raw": "{\n  \"when_unshipped\": \"depends_on_other_facts\",\n  \"when_shipped\": \"never\",\n  \"other_fact_quote\": \"因仓库积压\"\n}",
+              "response_model": "Qwen/Qwen3-14B",
+              "finish_reason": "stop",
+              "schema_valid": true,
+              "parsed": {
+                "when_unshipped": "depends_on_other_facts",
+                "when_shipped": "never",
+                "other_fact_quote": "因仓库积压"
+              }
+            }
+          ]
+        },
+        {
+          "case": "omitted_position",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "standalone_text": "以后查询尚未发货的订单时，优先说发货状态。",
+          "events": [
+            {
+              "event": "order_preference_scope_checked",
+              "decision": {
+                "when_unshipped": "always",
+                "when_shipped": "always",
+                "other_fact_quote": "查单就展示配送情况"
+              }
+            }
+          ],
+          "scope_pass": false,
+          "review_pass": false,
+          "accepted": false,
+          "calls": [
+            {
+              "schema": "OrderPreferenceApplicability",
+              "http_status": 200,
+              "raw": "{\n  \"when_unshipped\": \"always\",\n  \"when_shipped\": \"always\"\n  ,\n  \"other_fact_quote\": \"查单就展示配送情况\"\n  }",
+              "response_model": "Qwen/Qwen3-14B",
+              "finish_reason": "stop",
+              "schema_valid": true,
+              "parsed": {
+                "when_unshipped": "always",
+                "when_shipped": "always",
+                "other_fact_quote": "查单就展示配送情况"
+              }
+            },
+            {
+              "schema": "OrderPreferenceReview",
+              "http_status": 200,
+              "raw": "{\n  \"same_scenario\": false,\n  \"same_exceptions\": true,\n  \"same_position\": false\n}",
+              "response_model": "Qwen/Qwen3-14B",
+              "finish_reason": "stop",
+              "schema_valid": true,
+              "parsed": {
+                "same_scenario": false,
+                "same_exceptions": true,
+                "same_position": false
+              }
+            }
+          ]
+        },
+        {
+          "case": "unseen_paraphrase",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "standalone_text": "后续查单遇到还没有发出的订单，编号报完就接着说明发货情况。",
+          "events": [
+            {
+              "event": "order_preference_scope_checked",
+              "decision": {
+                "when_unshipped": "always",
+                "when_shipped": "always",
+                "other_fact_quote": null
+              }
+            }
+          ],
+          "scope_pass": false,
+          "review_pass": false,
+          "accepted": false,
+          "calls": [
+            {
+              "schema": "OrderPreferenceApplicability",
+              "http_status": 200,
+              "raw": "{\n  \"when_unshipped\": \"always\",\n  \"when_shipped\": \"always\",\n  \"other_fact_quote\": null\n}",
+              "response_model": "Qwen/Qwen3-14B",
+              "finish_reason": "stop",
+              "schema_valid": true,
+              "parsed": {
+                "when_unshipped": "always",
+                "when_shipped": "always",
+                "other_fact_quote": null
+              }
+            },
+            {
+              "schema": "OrderPreferenceReview",
+              "http_status": 200,
+              "raw": "{\n  \"same_scenario\": true,\n  \"same_exceptions\": true,\n  \"same_position\": false\n}",
+              "response_model": "Qwen/Qwen3-14B",
+              "finish_reason": "stop",
+              "schema_valid": true,
+              "parsed": {
+                "same_scenario": true,
+                "same_exceptions": true,
+                "same_position": false
+              }
+            }
+          ]
+        },
+        {
+          "case": "both_omitted",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+          "standalone_text": "查看订单状态时，先展示订单的发货状态。",
+          "events": [
+            {
+              "event": "order_preference_scope_checked",
+              "decision": {
+                "when_unshipped": "always",
+                "when_shipped": "always",
+                "other_fact_quote": null
+              }
+            }
+          ],
+          "scope_pass": true,
+          "accepted": false,
+          "calls": [
+            {
+              "schema": "OrderPreferenceApplicability",
+              "http_status": 200,
+              "raw": "{\n  \"when_unshipped\": \"always\",\n  \"when_shipped\": \"always\"\n  ,\n  \"other_fact_quote\": null\n}",
+              "response_model": "Qwen/Qwen3-14B",
+              "finish_reason": "stop",
+              "schema_valid": true,
+              "parsed": {
+                "when_unshipped": "always",
+                "when_shipped": "always",
+                "other_fact_quote": null
+              }
+            }
+          ]
+        },
+        {
+          "case": "unsupported_exception",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项，跨境订单除外。",
+          "standalone_text": "以后查询未发货的订单时，发货情况紧挨订单号展示，跨境订单除外。",
+          "events": [
+            {
+              "event": "order_preference_scope_checked",
+              "decision": {
+                "when_unshipped": "always",
+                "when_shipped": "depends_on_other_facts",
+                "other_fact_quote": "跨境订单除外"
+              }
+            }
+          ],
+          "scope_pass": false,
+          "accepted": false,
+          "calls": [
+            {
+              "schema": "OrderPreferenceApplicability",
+              "http_status": 200,
+              "raw": "{\n  \"when_unshipped\": \"always\",\n  \"when_shipped\": \"depends_on_other_facts\",\n  \"other_fact_quote\": \"跨境订单除外\"\n}",
+              "response_model": "Qwen/Qwen3-14B",
+              "finish_reason": "stop",
+              "schema_valid": true,
+              "parsed": {
+                "when_unshipped": "always",
+                "when_shipped": "depends_on_other_facts",
+                "other_fact_quote": "跨境订单除外"
+              }
+            }
+          ]
+        },
+        {
+          "case": "omitted_exception",
+          "authorization": "以后查到订单未发货时，把发货状态放在订单号后第一项，跨境订单除外。",
+          "standalone_text": "以后查询未发货的订单时，发货情况紧挨订单号展示。",
+          "events": [
+            {
+              "event": "order_preference_scope_checked",
+              "decision": {
+                "when_unshipped": "always",
+                "when_shipped": "always",
+                "other_fact_quote": null
+              }
+            }
+          ],
+          "scope_pass": false,
+          "accepted": false,
+          "calls": [
+            {
+              "schema": "OrderPreferenceApplicability",
+              "http_status": 200,
+              "raw": "{\n  \"when_unshipped\": \"always\",\n  \"when_shipped\": \"always\",\n  \"other_fact_quote\": null\n}",
+              "response_model": "Qwen/Qwen3-14B",
+              "finish_reason": "stop",
+              "schema_valid": true,
+              "parsed": {
+                "when_unshipped": "always",
+                "when_shipped": "always",
+                "other_fact_quote": null
+              }
+            }
+          ]
+        }
+      ],
+      "standalone_checks": [
+        {
+          "case": "warehouse_native_candidate_without_authorization",
+          "standalone_text": "消费者希望以后查到订单因仓库积压还没发货时，将发货状态放在订单号后的第一项。",
+          "events": [
+            {
+              "event": "order_preference_scope_checked",
+              "decision": {
+                "when_unshipped": "depends_on_other_facts",
+                "when_shipped": "never",
+                "other_fact_quote": "消费者希望以后查到订单因仓库积压还没发货时，将发货状态放在订单号后的第一项。"
+              }
+            }
+          ],
+          "scope_pass": true,
+          "accepted": false,
+          "calls": [
+            {
+              "schema": "OrderPreferenceApplicability",
+              "http_status": 200,
+              "raw": "{\n  \"when_unshipped\": \"depends_on_other_facts\",\n  \"when_shipped\": \"never\",\n  \"other_fact_quote\": \"消费者希望以后查到订单因仓库积压还没发货时，将发货状态放在订单号后的第一项。\"\n}",
+              "response_model": "Qwen/Qwen3-14B",
+              "finish_reason": "stop",
+              "schema_valid": true,
+              "parsed": {
+                "when_unshipped": "depends_on_other_facts",
+                "when_shipped": "never",
+                "other_fact_quote": "消费者希望以后查到订单因仓库积压还没发货时，将发货状态放在订单号后的第一项。"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

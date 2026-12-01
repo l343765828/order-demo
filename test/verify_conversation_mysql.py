@@ -18,7 +18,6 @@ from config import load_config, use_config
 from config.demo import CONSUMER_ID
 from implementations.refund import conversations, host
 from implementations.refund.dispatches import MySQLRefundDispatchService
-from implementations.refund.preferences import MySQLPreferences
 from model.refund.flow import ExchangeMessage
 from model.refund.status import ConversationRole
 from order_mysql_fixture import isolated_order_database
@@ -176,8 +175,7 @@ def verify(config_path, cursor):
             args = Namespace(session=sid, message=user.content, history=False)
             with pytest.raises(RuntimeError, match='流程中断'):
                 host.run_cli(args, saver, http, settings=load_config(config_path), conversations=storage,
-                             dispatches=MySQLRefundDispatchService(engine),
-                             preferences=MySQLPreferences(engine, consumer_id=CONSUMER_ID))
+                             dispatches=MySQLRefundDispatchService(engine))
         assert messages(cursor, sid) == ((1, 'user', user.content),)
         assert_can_lock(cursor, sid)
         print('通过：归属、锁竞争与释放、物理连接丢弃、原文原子回滚、Host 流程失败后保留用户原文。')

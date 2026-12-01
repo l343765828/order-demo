@@ -6,6 +6,7 @@ from collections.abc import Callable
 
 from config.limits import RefundLimits
 from implementations.refund.intent_prompt import INTENT_PROMPT
+from implementations.refund.preference_intent import ignore_retired_detail
 from interfaces.refund.decision import Decide
 from model.refund.flow import ConversationDecision, ExchangeMessage
 from model.refund.intent import IntentDecision, IntentResolution
@@ -13,7 +14,7 @@ from model.refund.status import (
     ConversationIntent, ConversationRole, IntentEvent, OrderGoal, OrderIdExtractionStatus, PolicyRequest,
 )
 
-PREFERENCE_GUIDANCE = "可以查看本人的长期偏好，或明确要求记住、修改、删除订单状态答复的详略。"
+RETIRED_DETAIL_REPLY = "订单状态答复详略功能已下线。查单会按默认顺序展示完整订单事实。"
 ORDER_STATUS_NUMBER_REQUIRED = "请提供一个要查询的演示订单编号。"
 ORDER_NUMBER = re.compile(r"(?<![A-Za-z0-9-])DEMO-[A-Za-z0-9-]+", re.IGNORECASE)
 _REFUND_ORDER_LABEL = r"(?:(?:这笔\s*)?(?:订单(?:编号|号)?|编号)\s*(?:是|为)?\s*[：:]?\s*)"
@@ -67,33 +68,74 @@ _REFUND_NON_DIRECTIVE_PREFIX = re.compile(
     r"(?:\s*[：:][^。！？!?；;\n]*|\s*[，,]?\s*)$"
 )
 
-_QUOTED_TEXT = re.compile(r'“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』|"[^"]*"' r"|'[^'\n]*'")
+QUOTED_TEXT = re.compile(r'“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』|"[^"]*"' r"|'[^'\n]*'")
 _REFUND_ORDER_AFTER_REQUEST = re.compile(rf"\s*[，,：:]?\s*{_REFUND_ORDER_LABEL}?")
 _REFUND_ORDER_TOPIC = re.compile(rf"(?:^|[。；;！？!?\n，,])\s*(?:关于\s*|{_REFUND_ORDER_LABEL})?$")
 _REFUND_ORDER_BEFORE_REQUEST = re.compile(r"\s*[，,：:]?\s*")
+_STATUS_NUMBER = re.compile(r"(?:我的\s*|这笔\s*)?(?:(?:订单)?编号|订单号|订单)?\s*(?:是|为)?\s*[:：]?\s*"
+                            rf"(?P<order>{ORDER_NUMBER.pattern})", re.IGNORECASE)
+_STATUS_NUMBER_ACK = re.compile(r"(?:是(?:的)?|对(?:的)?|好(?:的|啊|呀)?|行|可以|同意|确认|就这样|没问题)")
+
+
+# 返回消费者用现有查单补号格式单独给出的编号。
+def status_number_answer(current: str) -> str | None:
+
+    # region 使用与业务意图一致的补号格式及正文预处理
+    answer = ignore_retired_detail(current, QUOTED_TEXT).strip().rstrip("。！! ")
+    number = _STATUS_NUMBER.fullmatch(answer)
+    return number["order"] if number is not None else None
+    # endregion
 
 
 # 识别意图并返回已核对的查单目标、补号问题或直接答复。
-# business_text 由 Host 分离偏好内容后传入，留空时读取本轮消费者原文。
 def resolve_intent(
     history: list[ExchangeMessage],
     pending: str | None,
     decide: Decide,
     emit: Callable[..., None],
     *,
-    business_text: str = "",
-    status_order_id: str | None = None,
+    status_number_required: bool = False,
 ) -> IntentResolution:
 
-    # region 读取最新消费者消息并初始化意图结果
-    current = business_text or history[-1].content
+    # region 会话累计正文超限时请消费者开启新会话
+    raw = history[-1].content
+    if sum(len(m.content) for m in history) > RefundLimits.MAX_CONVERSATION_HISTORY_CHARS:
+
+        # region 拒绝超限会话，避免继续解析或请求模型
+        return IntentResolution(question=raw, reply="当前会话内容过长，请开启新会话后再试。")
+        # endregion
+
+    # endregion
+
+    # region 忽略旧详略分句并初始化本轮业务意图结果
+    current = ignore_retired_detail(raw, QUOTED_TEXT)
     resolution = IntentResolution(question=current)
     # endregion
 
-    # region 会话累计正文超限时请消费者开启新会话
-    if sum(len(m.content) for m in history) > RefundLimits.MAX_CONVERSATION_HISTORY_CHARS:
-        resolution.reply = "当前会话内容过长，请开启新会话后再试。"
-        return resolution
+    # region 沿用同会话的状态查询补号，保留本轮明确给出的编号
+    if status_number_required:
+        answer = current.strip().rstrip("。！! ")
+        number = status_number_answer(raw)
+        if (
+            # 本轮只补充了一个订单编号。
+            number is not None
+            # 编号符合订单服务的长度限制。
+            and len(number) <= RefundLimits.MAX_ORDER_ID_CHARS
+        ):
+
+            # region 补号后查询本人订单状态并采用默认答复
+            decision = ConversationDecision(intent=ConversationIntent.ORDER_QUESTION, order_id=number.upper(),
+                                            order_goal=OrderGoal.STATUS)
+            emit(IntentEvent.DECISION.value, decision=decision.model_dump())
+            return IntentResolution(question=raw, decision=decision)
+            # endregion
+
+        if _STATUS_NUMBER_ACK.fullmatch(answer):
+
+            # region 消费者只作肯定回应时继续询问状态查询所需的编号
+            return IntentResolution(question=raw, reply=ORDER_STATUS_NUMBER_REQUIRED, status_number_required=True)
+            # endregion
+
     # endregion
 
     # region 应用本轮快速路径或调用模型识别意图和订单号
@@ -104,15 +146,8 @@ def resolve_intent(
     direct_refund = _direct_refund_order(command)
     if not current:
 
-        # region 无业务文字时提供偏好管理用法
+        # region 已明确识别的独立旧详略指令直接告知下线
         decision = ConversationDecision(intent=ConversationIntent.MEMORY_REQUEST, order_id=None)
-        # endregion
-
-    elif status_order_id is not None:
-
-        # region Host 已从本轮补号确定本人订单状态查询的唯一目标
-        decision = ConversationDecision(intent=ConversationIntent.ORDER_QUESTION, order_id=status_order_id,
-                                        order_goal=OrderGoal.STATUS)
         # endregion
 
     elif (
@@ -128,6 +163,7 @@ def resolve_intent(
         decision = ConversationDecision(intent=ConversationIntent.ORDER_QUESTION, order_id=current.strip().upper(),
                                         order_goal=OrderGoal.ELIGIBILITY)
         resolution.question = pending
+        resolution.eligibility_question_continued = True
         # endregion
 
     elif direct_refund is not None:
@@ -151,7 +187,7 @@ def resolve_intent(
         prompt = INTENT_PROMPT.substitute(
             pending_state="是" if pending else "否",
             dialogue_json=json.dumps(
-                [*(m.model_dump(mode="json") for m in history[:-1]),
+                [*(message.model_dump(mode="json") for message in history[:-1]),
                  ExchangeMessage(role=ConversationRole.USER, content=current).model_dump(mode="json")],
                 ensure_ascii=False,
             ),
@@ -176,6 +212,7 @@ def resolve_intent(
 
             # region 用已保存的问题接续资格咨询
             resolution.question = pending
+            resolution.eligibility_question_continued = True
             # endregion
 
         # endregion
@@ -197,15 +234,15 @@ def resolve_intent(
     match decision.intent:
         case ConversationIntent.MEMORY_REQUEST:
 
-            # region 模型识别为偏好问题时说明可维护的范围并保留待补号问题
+            # region 说明旧详略功能已下线，并保留退款资格咨询待补号
             resolution.eligibility_question = pending
-            resolution.reply = PREFERENCE_GUIDANCE
+            resolution.reply = RETIRED_DETAIL_REPLY
             return resolution
             # endregion
 
         case ConversationIntent.POLICY_QUESTION:
 
-            # region 通用政策咨询使用已分离的业务原文
+            # region 通用政策咨询使用本轮原文
             return resolution
             # endregion
 
@@ -213,7 +250,7 @@ def resolve_intent(
 
             # region 明确办理仅绑定本轮唯一且有效的订单号
             candidates = {match.upper() for match in ORDER_NUMBER.findall(current)}
-            unquoted = _QUOTED_TEXT.sub(_mask_refund_quote, current)
+            unquoted = QUOTED_TEXT.sub(_mask_refund_quote, current)
             directives = [
                 request
                 for request in _REFUND_REQUEST_WORDS.finditer(unquoted)

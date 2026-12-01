@@ -1,4 +1,4 @@
-"""Host 直接管理 MySQL 中的消费者当前偏好。"""
+"""访问 MySQL 中留存的旧版消费者偏好。"""
 
 from pydantic import ValidationError
 from sqlalchemy import Engine
@@ -6,15 +6,15 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from interfaces.refund.preference import ManagePreferences
 from model.refund.preference import (
-    DeletePreference, ListPreferences, PreferenceAction, PreferenceCommand,
-    PreferenceKey, PreferenceResult, PreferenceStatus, ResponseDetail, SetPreference,
+    DeletePreference, ListPreferences, PreferenceCommand,
+    PreferenceKey, PreferenceResult, PreferenceStatus, SetPreference,
 )
 from repositories.preference_repository import delete_preference, get_preference, save_preference
 
 
 # 按可信消费者限定所有读写，命令不携带消费者编号。
 class MySQLPreferences(ManagePreferences):
-    # 接收 CLI 复用的 MySQL Engine 和可信消费者编号。
+    # 接收访问旧偏好所需的 MySQL Engine 和可信消费者编号。
     def __init__(self, engine: Engine, *, consumer_id: str) -> None:
 
         # region 绑定消费者身份和业务连接来源
@@ -63,22 +63,3 @@ class MySQLPreferences(ManagePreferences):
             # endregion
 
         # endregion
-
-
-# 用实际命令结果生成消费者可见的短句。
-def preference_reply(command: PreferenceCommand, result: PreferenceResult) -> str:
-
-    # region 根据操作结果显示当前值、确认变更或说明未确认
-    label = "简短" if result.detail is ResponseDetail.BRIEF else "详细"
-    match result.status:
-        case PreferenceStatus.LISTED:
-            return "当前没有已保存的长期偏好。" if result.detail is None else f"当前长期偏好：订单状态答复{label}。"
-        case PreferenceStatus.UPDATED:
-            return f"已保存长期偏好：订单状态答复{label}。"
-        case PreferenceStatus.DELETED:
-            return "已确认删除订单状态答复的详略偏好。"
-        case PreferenceStatus.FAILED:
-            if command.action is PreferenceAction.LIST:
-                return "暂时无法读取当前长期偏好，请稍后再试。"
-            return "暂时无法确认长期偏好是否已变更，请稍后查看当前偏好。"
-    # endregion

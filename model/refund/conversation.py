@@ -7,7 +7,6 @@ from pydantic import Field
 from config.limits import RefundLimits
 from model.base import StrictModel
 from model.refund.flow import ExchangeMessage
-from model.refund.preference import PreferenceFollowUp
 from model.refund.submission import RefundIdentifier
 
 
@@ -39,9 +38,7 @@ class ConversationSequenceRow(StrictModel):
     last_sequence: int = Field(ge=0)
 
 
-# 表示一条助手消息关联的偏好待办记录。
-class PreferenceFollowUpRecord(PreferenceFollowUp):
-    # 待办所属会话，只由已校验归属的会话读取。
-    session_id: RefundIdentifier
-    # 提出问题的助手回复在会话中的序号。
-    sequence: int = Field(gt=0)
+# 表示只读取原文入库时刻时的查询回执。
+class ConversationMessageTimestamp(StrictModel):
+    # 从 MySQL UTC 时钟取得的入库时刻，用于比较同一消费者跨会话的授权。
+    created_at: datetime

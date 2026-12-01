@@ -4,6 +4,23 @@ from enum import StrEnum
 from typing import Final
 
 
+# 限制订单偏好模型调用和召回所需的规模。
+class OrderPreferenceLimits:
+    CONTEXT_MESSAGES: Final = 6  # 语义识别保留的最近消息条数。
+    MAX_SOURCE_CHARS: Final = 1600  # 可以持久化的相关原话总字符数。
+    SEARCH_RESULTS: Final = 3  # 每次语义召回返回的最大记录数。
+    EMBEDDING_DIMENSIONS: Final = 1024  # 项目当前偏好向量所需的向量维数。
+    BACKGROUND_WORKERS: Final = 1  # 单个 CLI 实例顺序处理的偏好任务数。
+    ACTIVATION_METADATA: Final = "preference_state"  # Mem0 记录的发布状态字段。
+    REVISION_METADATA: Final = "preference_revision"  # Mem0 记录的授权顺序，取自已持久化的消费者消息。
+    LATEST_AUTHORIZATION_METADATA: Final = "preference_latest_authorization"  # 最近受理的设置授权或删除操作。
+    CURRENT_METADATA: Final = "preference_current"  # 过滤当前权威记录，剔除不可见的写入候补。
+    COLLECTION_PREFIX_PATTERN: Final = r"[A-Za-z_][A-Za-z0-9_]{0,95}"  # 为候选和生效集合后缀保留名称空间。
+    CANDIDATE_COLLECTION_SUFFIX: Final = "_candidates"  # 尚未通过应用核对的独立集合。
+    ACTIVE_COLLECTION_SUFFIX: Final = "_active"  # 存放当前生效值与删除顺序的独立集合。
+    STRONG_CONSISTENCY: Final = "Strong"  # Mem0 读回始终取最新可见的权威记录。
+
+
 # 统一退款业务流程和请求契约使用的长度上限，按字符计数。
 class RefundLimits:
     FEN_PER_YUAN: Final[int] = 100  # 一元人民币对应的整数分数。
@@ -28,6 +45,7 @@ class ConnectionLimits:
     MYSQL_POOL_WAIT_SECONDS: Final[int] = 5  # 等待池中可用连接的秒数。
     MYSQL_POOL_RECYCLE_SECONDS: Final[int] = 1800  # 重新借用连接时允许的最长连接存续秒数。
     MYSQL_CONVERSATION_LOCK_WAIT_SECONDS: Final[int] = 0  # 同一会话已被占用时立即拒绝。
+    MYSQL_ORDER_PREFERENCE_LOCK_WAIT_SECONDS: Final[int] = 15  # 给并发偏好发布等待消费者锁的时间。
     MYSQL_POLICY_LOCK_WAIT_SECONDS: Final[int] = 0  # 同一文档版本已在发布时立即拒绝。
     MYSQL_CHARSET: Final[str] = "utf8mb4"  # MySQL 连线使用的 UTF-8 字符集。
     MYSQL_DATABASE_COLLATION: Final[str] = "utf8mb4_0900_ai_ci"  # 演示库初始化使用的排序规则。
@@ -52,8 +70,8 @@ class RefundTables:
     DISPATCHES: Final = "refund_dispatches"  # Host 保存的授权和提交状态。
     SESSIONS: Final = "conversation_sessions"  # 会话归属。
     MESSAGES: Final = "conversation_messages"  # 授权来源原文。
-    PREFERENCE_FOLLOW_UPS: Final = "conversation_preference_follow_ups"  # 助手已提出的偏好待办。
     SUMMARIES: Final = "conversation_summaries"  # 按退款会话保存的历史摘要。
+    ORDER_PREFERENCE_FOLLOW_UPS: Final = "conversation_preference_follow_ups"  # 与助手原文绑定的会话待办。
 
 
 # LangGraph MySQL Saver 保存本退款流程快照和相关通道的表名。
@@ -66,6 +84,8 @@ class RefundCheckpointTables:
 # 声明退款会话持久化使用的固定标识。
 class ConversationStorage:
     LOCK_PREFIX: Final[str] = "order_demo:conversation:"  # 拼接会话 UUID，保持原 MySQL 命名锁。
+    ORDER_PREFERENCE_LOCK_PREFIX: Final[str] = "order_demo:pref:"  # 稳定串行化同一消费者的 Mem0 写入。
+    ORDER_PREFERENCE_LOCK_DIGEST_CHARS: Final[int] = 32  # 兼容 MySQL 命名锁的长度上限。
 
 
 # MySQL 政策发布目录使用的表名，建表和读写操作共用。

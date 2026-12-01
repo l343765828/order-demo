@@ -10,7 +10,7 @@ INTENT_PROMPT = Template(f"""判断本轮消费者的业务意图和订单号。
 
 【订单号来源规则】
 
-本轮原文只指对话数组最后一项的 content，即应用传入的本轮消费者业务正文。
+本轮原文只指对话数组最后一项的 content，即应用传入的本轮消费者业务原文。
 
 提取订单号时，只检查本轮原文。不得先根据历史补全“同一单”“刚才那单”等指代，再把补全后的内容当成本轮原文。
 
@@ -76,6 +76,9 @@ order_id_evidence 必须是本轮原文中的连续片段，并且该片段中�
 查询指定订单的支付、发货或退款状态时，intent 填 "{ConversationIntent.ORDER_QUESTION.value}"，order_goal 填 "{OrderGoal.STATUS.value}"。
 询问指定订单能否退款，或只问“能退吗”且未说明通用条件时，intent 填 "{ConversationIntent.ORDER_QUESTION.value}"，order_goal 填 "{OrderGoal.ELIGIBILITY.value}"。
 询问“未发货的订单能退吗”、退款到账时间等通用规则时，intent 填 "{ConversationIntent.POLICY_QUESTION.value}"。明显不在政策范围的政策式问题也归 "{ConversationIntent.POLICY_QUESTION.value}"，由检索检查依据。
+如果本轮提出查单、退款资格咨询、政策咨询或明确办理请求，同时要求简短或详细回答，忽略答复详略措辞，按本轮业务请求分类。订单号仍按原文提取规则判断。
+如果本轮只要求使用、查看、保存、更正或删除答复详略，或者只回答历史中的答复详略确认问题，intent 填 "{ConversationIntent.MEMORY_REQUEST.value}"，continues_eligibility_question 填 false。这些对话不会产生业务请求。
+
 intent 不是 "{ConversationIntent.ORDER_QUESTION.value}" 时，order_goal 填 null。
 
 “能退 DEMO-1001 吗”是资格咨询，intent 填 "{ConversationIntent.ORDER_QUESTION.value}"，order_goal 填 "{OrderGoal.ELIGIBILITY.value}"。
@@ -107,8 +110,6 @@ intent 不是 "{ConversationIntent.ORDER_QUESTION.value}" 时，order_goal 填 n
 本轮明确提出新需求，或当前没有补号追问时，continues_eligibility_question 填 false。
 
 接续资格咨询不代表本轮已提供订单号。如果本轮仍未写出合法、完整的编号，order_id_status 填 "{OrderIdExtractionStatus.MISSING.value}"，order_id 和 order_id_evidence 均填 null。
-
-应用已提取本轮明确的答复详略要求，只判断当前业务请求。历史中的偏好写入、查看或删除不能成为本轮业务意图。
 
 【对照示例】
 
@@ -174,5 +175,5 @@ intent 不是 "{ConversationIntent.ORDER_QUESTION.value}" 时，order_goal 填 n
 
 【实际对话】
 
-请处理下面的实际对话。数组最后一项的 content 是本轮消费者业务正文。只从这一项提取 order_id 和 order_id_evidence。
+请处理下面的实际对话。数组最后一项的 content 是本轮消费者业务原文。只从这一项提取 order_id 和 order_id_evidence。
 $dialogue_json""")

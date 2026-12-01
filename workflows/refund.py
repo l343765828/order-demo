@@ -12,13 +12,13 @@ from interfaces.refund.decision import Decide
 from model.refund.flow import OrderFlowNode, OrderState, OrderTurn, PolicyStep
 from utils.checkpoint import thread_config
 from workflows.refund_nodes import (
-    DetailForStatusReply, InvestigateOrder, SearchPolicy, create_investigation_nodes, investigation_failure,
+    InvestigateOrder, SearchPolicy, create_investigation_nodes, investigation_failure,
 )
 
 RefundGraph = CompiledStateGraph[OrderState, None, OrderTurn, OrderState]
 
 
-# 按固定节点和条件边装配退款调查图。生成订单状态答复时向 Host 取得本轮详略。
+# 按固定节点和条件边装配退款调查图。
 def build_graph(
     decide: Decide,
     investigate: InvestigateOrder,
@@ -28,11 +28,11 @@ def build_graph(
     search: SearchPolicy,
     refund: RefundExecution | None = None,
     is_live: Callable[[str], bool] | None = None,
-    detail_for_status_reply: DetailForStatusReply | None = None,
+    investigate_status: InvestigateOrder | None = None,
 ) -> RefundGraph:
 
     # region 创建退款调查节点和流程图
-    nodes = create_investigation_nodes(decide, investigate, emit, search, refund, is_live, detail_for_status_reply)
+    nodes = create_investigation_nodes(decide, investigate, emit, search, refund, is_live, investigate_status)
     graph = StateGraph(OrderState, input_schema=OrderTurn)
     # endregion
 

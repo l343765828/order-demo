@@ -1,15 +1,17 @@
 """在会话 Service 提供的连接上读写会话与原文。"""
 
+from datetime import datetime
 from typing import Final
 
-from sqlalchemy import Connection
+from sqlalchemy import Connection, bindparam
 
 from config.limits import RefundTables
 from model.refund.conversation import (
-    ConversationMessageRecord, ConversationSequenceRow, ConversationSessionRecord, PreferenceFollowUpRecord,
+    ConversationMessageRecord, ConversationMessageTimestamp, ConversationSequenceRow, ConversationSessionRecord,
 )
 from model.refund.flow import ExchangeMessage
-from model.refund.preference import PreferenceFollowUp
+from model.refund.order_preference import OrderPreferenceFollowUpRecord, OrderPreferenceFollowUpStage
+from model.refund.status import ConversationRole
 from utils.sql_loader import load_sql
 
 _CREATE_SESSION_SQL: Final = "conversations/create_session.sql"
@@ -18,8 +20,9 @@ _GET_HISTORY_SQL: Final = "conversations/get_history.sql"
 _GET_LAST_SEQUENCE_SQL: Final = "conversations/get_last_sequence.sql"
 _INSERT_MESSAGE_SQL: Final = "conversations/insert_message.sql"
 _TOUCH_SESSION_SQL: Final = "conversations/touch_session.sql"
-_GET_PREFERENCE_FOLLOW_UP_SQL: Final = "conversations/get_preference_follow_up.sql"
-_INSERT_PREFERENCE_FOLLOW_UP_SQL: Final = "conversations/insert_preference_follow_up.sql"
+_GET_ORDER_PREFERENCE_FOLLOW_UP_SQL: Final = "conversations/get_order_preference_follow_up.sql"
+_INSERT_ORDER_PREFERENCE_FOLLOW_UP_SQL: Final = "conversations/insert_order_preference_follow_up.sql"
+_GET_MESSAGE_CREATED_AT_SQL: Final = "conversations/get_message_created_at.sql"
 
 
 # 用指定的会话编号和消费者编号创建会话记录。
@@ -79,22 +82,39 @@ def touch_session(connection: Connection, *, session_id: str) -> None:
     # endregion
 
 
-# 读取指定会话和回复序号关联的偏好待办，未提出后续问题时返回 None。
-def get_preference_follow_up(connection: Connection, *, session_id: str, sequence: int) -> PreferenceFollowUpRecord | None:
+# 读取指定助手回复对应的新版顺序偏好待办。
+def get_order_preference_follow_up(
+    connection: Connection, *, session_id: str, sequence: int,
+) -> OrderPreferenceFollowUpRecord | None:
 
-    # region 获取并校验助手回复对应的偏好待办
-    row = connection.execute(load_sql(_GET_PREFERENCE_FOLLOW_UP_SQL, follow_ups=RefundTables.PREFERENCE_FOLLOW_UPS),
-                             {"session_id": session_id, "sequence": sequence}).mappings().one_or_none()
-    return PreferenceFollowUpRecord.model_validate(dict(row)) if row is not None else None
+    # region 限定会话、消息序号和新版待办阶段
+    query = load_sql(_GET_ORDER_PREFERENCE_FOLLOW_UP_SQL, follow_ups=RefundTables.ORDER_PREFERENCE_FOLLOW_UPS)
+    row = connection.execute(query.bindparams(bindparam("stages", expanding=True)), {
+        "session_id": session_id, "sequence": sequence, "stages": [stage.value for stage in OrderPreferenceFollowUpStage],
+    }).mappings().one_or_none()
+    return OrderPreferenceFollowUpRecord.model_validate(dict(row)) if row is not None else None
     # endregion
 
 
-# 将实际提出的偏好问题与当前事务中的助手原文关联。
-def insert_preference_follow_up(
-    connection: Connection, *, session_id: str, sequence: int, follow_up: PreferenceFollowUp,
+# 在保存助手原文的同一事务中追加这一条回复对应的顺序偏好待办。
+def insert_order_preference_follow_up(
+    connection: Connection, *, record: OrderPreferenceFollowUpRecord,
 ) -> None:
 
-    # region 在助手回复的事务中写入结构化待办
-    connection.execute(load_sql(_INSERT_PREFERENCE_FOLLOW_UP_SQL, follow_ups=RefundTables.PREFERENCE_FOLLOW_UPS),
-                       {"session_id": session_id, "sequence": sequence, **follow_up.model_dump(mode="json")})
+    # region 以这条助手原文的会话编号和序号绑定待办
+    connection.execute(load_sql(_INSERT_ORDER_PREFERENCE_FOLLOW_UP_SQL,
+                                follow_ups=RefundTables.ORDER_PREFERENCE_FOLLOW_UPS),
+                       record.model_dump(mode="json"))
+    # endregion
+
+
+# 读取持久化消费者消息所使用的数据库时钟值。
+def get_user_message_created_at(connection: Connection, *, session_id: str, sequence: int) -> datetime:
+
+    # region 按会话、序号及消费者角色查证对应的原文记录
+    row = connection.execute(
+        load_sql(_GET_MESSAGE_CREATED_AT_SQL, messages=RefundTables.MESSAGES),
+        {"session_id": session_id, "sequence": sequence, "role": ConversationRole.USER.value},
+    ).mappings().one()
+    return ConversationMessageTimestamp.model_validate(dict(row)).created_at
     # endregion

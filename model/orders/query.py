@@ -25,8 +25,8 @@ class OrderDetails(StrictModel):
     order_id: str
     # 订单是否完成支付，未支付时没有可退的实付款项。
     payment_status: Annotated[PaymentStatus, BeforeValidator(PaymentStatus), status_schema(PaymentStatus, "Payment Status")]
-    # 订单是否已经发货，用于判断是否符合演示退款条件。
-    shipping_status: Annotated[ShippingStatus, BeforeValidator(ShippingStatus), status_schema(ShippingStatus, "Shipping Status")]
+    # 订单是否已经发货。仅隔离订单状态查询可接收缺失值，退款流程仍要求完整事实。
+    shipping_status: Annotated[ShippingStatus, BeforeValidator(ShippingStatus), status_schema(ShippingStatus, "Shipping Status")] | None
     # 订单是否已有模拟退款记录，用于识别重复退款。
     refund_status: Annotated[RefundStatus, BeforeValidator(RefundStatus), status_schema(RefundStatus, "Refund Status")]
     # 消费者实际支付的金额，单位为人民币分。
@@ -44,15 +44,17 @@ class OrderQueryResult(StrictModel):
 
     # 将 SDK 接收的查单结果恢复为具名模型，供流程按枚举和属性读取。
     @classmethod
-    def from_mcp(cls, data: dict[str, Any]) -> Self:
+    def from_mcp(cls, data: dict[str, Any], *, allow_missing_shipping: bool = False) -> Self:
 
         # region 返回包含订单详情时恢复嵌套模型和业务枚举
         details = data.get("order")
         order = None
         if details is not None:
+            shipping = details.get("shipping_status") if allow_missing_shipping else details["shipping_status"]
             order = OrderDetails.model_construct(
                 order_id=details["order_id"], payment_status=PaymentStatus(details["payment_status"]),
-                shipping_status=ShippingStatus(details["shipping_status"]), refund_status=RefundStatus(details["refund_status"]),
+                shipping_status=None if allow_missing_shipping and shipping is None else ShippingStatus(shipping),
+                refund_status=RefundStatus(details["refund_status"]),
                 paid_amount_fen=details["paid_amount_fen"],
             )
         # endregion

@@ -102,11 +102,8 @@ def test_typed_graph_continues_checkpoint_without_losing_partial_updates():
         return OrderToolEvent(event_id="order-event", trace_id=trace_id, model_tool_call_id="model-call",
                               order_id=step.order_id, result=OrderQueryResult(status=OrderQueryStatus.UNAVAILABLE))
 
-    def unexpected_detail(_trace_id):
-        pytest.fail("未取得订单事实的资格咨询不需要答复详略")
-
     graph = build_graph(decide, investigate, lambda *_a, **_kw: None, InMemorySaver(),
-                        search=unexpected_policy_search, detail_for_status_reply=unexpected_detail)
+                        search=unexpected_policy_search)
     session = "old-conversation"
     config = {"configurable": {"thread_id": session}}
     previous = [{"role": "user", "content": "能退吗"}, {"role": "assistant", "content": "请提供订单号"}]
@@ -151,6 +148,29 @@ def test_typed_graph_continues_checkpoint_without_losing_partial_updates():
     assert result.reply == "未找到可操作的订单。"
     assert type(raw["order_result"]["status"]) is str
     assert raw["order_result"]["status"] == "unavailable"
+
+
+def test_status_reply_keeps_acquired_facts_when_shipping_is_missing():
+    def decide(schema, _prompt):
+        if schema is IntentDecision:
+            return schema(intent="order_question", order_id="DEMO-1001", order_goal="status",
+                          order_id_status="extracted", order_id_evidence="DEMO-1001",
+                          continues_eligibility_question=False)
+        return schema.model_validate({"steps": [{"step_id": "order", "kind": "inspect_order",
+            "order_id": "DEMO-1001", "depends_on": [], "completion": "取得订单事实"}]})
+
+    def investigate(step, trace_id):
+        result = OrderQueryResult.from_mcp({"status": "found", "order": {
+            "order_id": "DEMO-1001", "payment_status": "paid", "refund_status": "not_refunded",
+            "paid_amount_fen": 19900,
+        }}, allow_missing_shipping=True)
+        return OrderToolEvent(event_id="order-event", trace_id=trace_id, model_tool_call_id="model-call",
+                              order_id=step.order_id, result=result)
+
+    graph = build_graph(decide, investigate, lambda *_a, **_kw: None, search=unexpected_policy_search)
+    result = graph.invoke({"history": [{"role": "user", "content": "查一下 DEMO-1001"}],
+                           "trace_id": "test", "refund_source": None})
+    assert result["reply"] == "订单 DEMO-1001：已支付，无模拟退款记录，实付 19900 分。"
 
 
 def test_refund_checkpoint_rejects_removed_currency():

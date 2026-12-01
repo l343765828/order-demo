@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from hashlib import sha256
 from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, Engine
@@ -9,7 +10,7 @@ from sqlalchemy.exc import ResourceClosedError
 
 from config.limits import ConnectionLimits, ConversationStorage
 from model.refund.flow import ExchangeMessage
-from model.refund.preference import PreferenceFollowUp
+from model.refund.order_preference import OrderPreferenceFollowUp, OrderPreferenceFollowUpRecord
 from repositories import conversation_repository
 from utils.mysql_lock import mysql_named_lock
 
@@ -53,34 +54,44 @@ class Conversation:
         return [ExchangeMessage.model_construct(role=row.role, content=row.content) for row in rows]
         # endregion
 
-    # 从当前会话读取指定回复提出的偏好待办。
-    def preference_follow_up(self, sequence: int) -> PreferenceFollowUp | None:
+    # 持有会话锁时读取指定回复的顺序偏好待办，无待办时返回空值。
+    def order_preference_follow_up(self, sequence: int) -> OrderPreferenceFollowUp | None:
 
-        # region 在会话仍然独占时读取指定回复的待办
+        # region 限定已通过归属核验的会话和紧邻回复的序号
         with self._transaction() as connection:
-            record = conversation_repository.get_preference_follow_up(connection, session_id=self.session_id, sequence=sequence)
-        if record is None:
-
-            # region 上一条记录没有偏好待办时按普通消息处理
-            return None
-            # endregion
-
-        return PreferenceFollowUp(stage=record.stage, detail=record.detail, confirmation_detail=record.confirmation_detail)
+            return conversation_repository.get_order_preference_follow_up(
+                connection, session_id=self.session_id, sequence=sequence,
+            )
         # endregion
 
-    # 为当前会话分配下一消息序号，在同一事务内写入原文和可选的助手偏好待办。
-    def append(self, message: ExchangeMessage, *, preference_follow_up: PreferenceFollowUp | None = None) -> int:
+    # 按消费者授权消息的持久化时刻生成可跨进程排序的固定顺序。
+    def order_preference_revision(self, sequence: int) -> str:
+
+        # region 使用数据库时间作为顺序，时间相等时用会话与消息标识稳定区分
+        with self._transaction() as connection:
+            created_at = conversation_repository.get_user_message_created_at(
+                connection, session_id=self.session_id, sequence=sequence,
+            )
+        return f"{created_at.isoformat(timespec='microseconds')}:{self.session_id}:{sequence}"
+        # endregion
+
+    # 为当前会话分配下一消息序号，在同一事务内写入原文和可选待办。
+    def append(self, message: ExchangeMessage, *, order_preference_follow_up: OrderPreferenceFollowUp | None = None) -> int:
 
         # region 当前会话独占期间提交原文，保证序号和落库顺序
         with self._transaction() as connection:
             sequence = conversation_repository.get_last_sequence(connection, session_id=self.session_id) + 1
             conversation_repository.insert_message(connection, session_id=self.session_id, sequence=sequence,
                                                    message=message)
-            if preference_follow_up is not None:
+            if order_preference_follow_up is not None:
 
-                # region 助手提出后续问题时随原文一并提交结构化待办
-                conversation_repository.insert_preference_follow_up(
-                    connection, session_id=self.session_id, sequence=sequence, follow_up=preference_follow_up,
+                # region 助手回复发起后续处理时原子保存对应的待办
+                record = OrderPreferenceFollowUpRecord(
+                    session_id=self.session_id, sequence=sequence, stage=order_preference_follow_up.stage,
+                    detail=order_preference_follow_up.detail,
+                )
+                conversation_repository.insert_order_preference_follow_up(
+                    connection, record=record,
                 )
                 # endregion
 
@@ -106,6 +117,19 @@ class MySQLConversationService:
         with self._engine.begin() as connection:
             conversation_repository.create_session(connection, session_id=session_id, consumer_id=consumer_id)
         return session_id
+        # endregion
+
+    # 将同一消费者跨会话的 Mem0 发布串行化，MySQL 连接只持有临时锁。
+    @contextmanager
+    def order_preference_lock(self, consumer_id: str) -> Iterator[bool]:
+
+        # region 构造固定消费者锁，等待当前写入完成并释放占用
+        digest = sha256(consumer_id.encode()).hexdigest()[:ConversationStorage.ORDER_PREFERENCE_LOCK_DIGEST_CHARS]
+        with self._engine.connect() as connection, mysql_named_lock(
+            connection, name=f"{ConversationStorage.ORDER_PREFERENCE_LOCK_PREFIX}{digest}",
+            wait_seconds=ConnectionLimits.MYSQL_ORDER_PREFERENCE_LOCK_WAIT_SECONDS,
+        ) as acquired:
+            yield acquired
         # endregion
 
     # 在同一物理连接持有锁期间交付已核验的会话，退出时释放连接和锁。

@@ -1,0 +1,48 @@
+{
+  "mysql": "8.0.46",
+  "database": "order_demo",
+  "before": {
+    "conversation_sessions": 1,
+    "conversation_messages": 6,
+    "conversation_summaries": 0,
+    "conversation_preference_follow_ups": 0,
+    "consumer_preferences": 1,
+    "checkpoints": 7,
+    "checkpoint_blobs": 10,
+    "checkpoint_writes": 37
+  },
+  "after": {
+    "conversation_sessions": 0,
+    "conversation_messages": 0,
+    "conversation_summaries": 0,
+    "conversation_preference_follow_ups": 0,
+    "consumer_preferences": 0,
+    "checkpoints": 0,
+    "checkpoint_blobs": 0,
+    "checkpoint_writes": 0
+  },
+  "preserved": {
+    "orders": 5,
+    "refunds": 1,
+    "refund_dispatches": 0
+  },
+  "new_collections_before_cutover": [
+    "order_demo_order_response_v1_candidates",
+    "order_demo_order_response_v1_active"
+  ],
+  "development_model": "Qwen/Qwen3-14B",
+  "smoke_mysql": "8.0.46",
+  "old_history_rejected": true,
+  "first_view": "尚未设置订单状态答复顺序偏好。",
+  "first_lookup": "订单 DEMO-1001：已支付，未发货，无模拟退款记录，实付 19900 分。",
+  "preference_events": {
+    "view": [],
+    "lookup": [
+      "order_preference_recalled"
+    ]
+  },
+  "dedicated_collection_record_counts": {
+    "order_demo_order_response_v1_candidates": 0,
+    "order_demo_order_response_v1_active": 0
+  }
+}

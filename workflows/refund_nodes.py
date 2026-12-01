@@ -26,20 +26,18 @@ from model.refund.flow import (
     ReplanDecision,
     TaskObservation,
 )
-from model.refund.preference import ResponseDetail
 from model.refund.status import (
-    ConversationIntent, HostStepId, InvestigationEvent, InvestigationKind, ObservationStatus, OrderGoal, PolicyRequest,
-    ReplanAction, RefundEvent, RefundOutcome, RefundQualification, RefundReason,
+    ConversationIntent, ConversationRole, HostStepId, InvestigationEvent, InvestigationKind, ObservationStatus,
+    OrderGoal, PolicyRequest, ReplanAction, RefundEvent, RefundOutcome, RefundQualification, RefundReason,
 )
 from model.refund.submission import AuthorizedRefundIntent, PreparedRefund, RefundResult
 
 InvestigateOrder = Callable[[InvestigationStep, str], OrderToolEvent | None]
 SearchPolicy = Callable[[PolicyStep, str, PolicySearchMode], PolicyToolEvent | None]
-DetailForStatusReply = Callable[[str], ResponseDetail | None]
 InvestigationNodeHandler = Callable[[OrderState], OrderStateUpdate]
 
 
-# 构建退款调查节点。生成订单状态答复时使用 Host 为对应追踪编号提供的详略。
+# 构建退款调查节点。
 def create_investigation_nodes(
     decide: Decide,
     investigate: InvestigateOrder,
@@ -47,7 +45,7 @@ def create_investigation_nodes(
     search: SearchPolicy,
     refund: RefundExecution | None = None,
     is_live: Callable[[str], bool] | None = None,
-    detail_for_status_reply: DetailForStatusReply | None = None,
+    investigate_status: InvestigateOrder | None = None,
 ) -> dict[OrderFlowNode, InvestigationNodeHandler]:
 
     # region 定义意图识别节点
@@ -55,8 +53,17 @@ def create_investigation_nodes(
     def intent(state: OrderState) -> OrderStateUpdate:
 
         # region 识别消费者意图并生成本轮状态更新
+        status_number_required = (
+            # 上一次业务答复正在等待查单编号。
+            state.status_number_required
+            # 当前消息紧接一条已保存的助手答复。
+            and len(state.history) >= 2
+            and state.history[-2].role is ConversationRole.ASSISTANT
+            # 紧邻答复是此业务待办所对应的答复。
+            and state.history[-2].content == state.reply
+        )
         result = resolve_intent(state.history, state.eligibility_question, decide, emit,
-                                business_text=state.business_text, status_order_id=state.status_order_id)
+                                status_number_required=status_number_required)
         authorization = None
         if (
             # 目前没有需要先澄清的事项。
@@ -90,6 +97,7 @@ def create_investigation_nodes(
             question=result.question,
             decision=result.decision,
             eligibility_question=result.eligibility_question,
+            eligibility_question_continued=result.eligibility_question_continued,
             status_number_required=result.status_number_required,
             reply=result.reply,
             refund_authorization=authorization,
@@ -198,7 +206,9 @@ def create_investigation_nodes(
         if isinstance(step, PolicyStep):
             event = search(step, state.trace_id, policy_mode(state))
         else:
-            event = investigate(step, state.trace_id)
+            status_only = state.decision is not None and state.decision.order_goal is OrderGoal.STATUS
+            query_order = (investigate_status or investigate) if status_only else investigate
+            event = query_order(step, state.trace_id)
         return OrderStateUpdate(event=event)
         # endregion
 
@@ -491,6 +501,8 @@ def create_investigation_nodes(
             # 本轮已经从订单服务取得本人订单事实。
             and result.status is OrderQueryStatus.FOUND
             and order is not None
+            # 资格咨询必须取得完整发货事实。
+            and order.shipping_status is not None
         ):
             qualification = qualify_refund(payment_status=order.payment_status, shipping_status=order.shipping_status,
                                            refund_status=order.refund_status)
@@ -526,19 +538,7 @@ def create_investigation_nodes(
             # endregion
 
         emit(InvestigationEvent.REPLAN.value, decision=decision.model_dump(mode="json"))
-        detail = None
-        if (
-            # 本轮查到了本人订单，答复需要展示订单事实。
-            order is not None
-            # Host 已提供当前轮次的详略来源。
-            and detail_for_status_reply is not None
-        ):
-
-            # region 有本人订单详情时取得实际排版所需的详略
-            detail = detail_for_status_reply(state.trace_id)
-            # endregion
-
-        return OrderStateUpdate(replan_decision=decision, response_detail=detail, reply=order_reply(result, detail=detail))
+        return OrderStateUpdate(replan_decision=decision, reply=order_reply(result))
         # endregion
 
     # endregion
@@ -629,6 +629,8 @@ def create_investigation_nodes(
                 result.refund is not None
                 # 最新一次已核验的本人订单与退款单一致。
                 and order is not None
+                # 核验提交依据需要可信发货状态。
+                and order.shipping_status is not None
                 # 真实回执属于该订单。
                 and result.refund.order_id == order.order_id
             ):
@@ -729,7 +731,7 @@ def investigation_failure(node: OrderFlowNode, state: OrderState, emit: Callable
 
     # region 意图识别失败时保留待补号问题并提示本轮未能查单
     if node is OrderFlowNode.INTENT:
-        return OrderStateUpdate(question=state.question, eligibility_question=state.eligibility_question, intent_failed=True,
+        return OrderStateUpdate(question=state.question, eligibility_question=state.eligibility_question,
                                 reply=ORDER_QUERY_INCOMPLETE)
     # endregion
 

@@ -1,0 +1,77 @@
+{
+  "turns": [
+    {
+      "message": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+      "stdout": "会话：7da0b970-dcc5-4226-9d1b-13960a89b99e\n我了解你的订单状态答复顺序要求。\n",
+      "events": [
+        {
+          "event": "order_preference_model_response",
+          "pid": 111516,
+          "raw": "{\"explicit_quote\":\"以后查到订单未发货时，把发货状态放在订单号后第一项。\",\"context_quote\":null,\"temporary_first\":null,\"unsupported_or_private\":false}",
+          "valid": true,
+          "schema": "OrderPreferenceIntent"
+        },
+        {
+          "event": "turn_completed",
+          "pid": 111516,
+          "session_id": "7da0b970-dcc5-4226-9d1b-13960a89b99e",
+          "trace_id": "a6c4896c-a595-4ccf-8460-be7fa670d5b4"
+        },
+        {
+          "event": "order_preference_submitted",
+          "pid": 111516,
+          "session_id": "7da0b970-dcc5-4226-9d1b-13960a89b99e",
+          "trace_id": "a6c4896c-a595-4ccf-8460-be7fa670d5b4"
+        },
+        {
+          "event": "mem0_native_output",
+          "pid": 111516,
+          "raw": "{\"memory\":[{\"id\":\"0\",\"text\":\"消费者希望以后查到订单未发货时，将发货状态放在订单号后的第一项。\",\"attributed_to\":\"user\"}]}",
+          "model": "Qwen/Qwen3-14B",
+          "finish_reason": "stop"
+        },
+        {
+          "event": "mem0_extraction",
+          "pid": 111516,
+          "input": [
+            {
+              "role": "user",
+              "content": "以后查到订单未发货时，把发货状态放在订单号后第一项。"
+            }
+          ],
+          "native_candidates": [
+            "消费者希望以后查到订单未发货时，将发货状态放在订单号后的第一项。"
+          ],
+          "candidates": [
+            "消费者希望以后查到订单未发货时，将发货状态放在订单号后的第一项。"
+          ]
+        },
+        {
+          "event": "order_preference_model_response",
+          "pid": 111516,
+          "raw": "{\n  \"when_unshipped\": \"always\",\n  \"when_shipped\": \"always\",\n  \"other_fact_quote\": null\n}",
+          "valid": true,
+          "schema": "OrderPreferenceApplicability"
+        },
+        {
+          "event": "order_preference_scope_checked",
+          "pid": 111516,
+          "session_id": "7da0b970-dcc5-4226-9d1b-13960a89b99e",
+          "trace_id": "a6c4896c-a595-4ccf-8460-be7fa670d5b4",
+          "decision": {
+            "when_unshipped": "always",
+            "when_shipped": "always",
+            "other_fact_quote": null
+          }
+        }
+      ],
+      "exit_code": 0,
+      "fault": "none"
+    }
+  ],
+  "model": "Qwen/Qwen3-14B",
+  "embedding": "BAAI/bge-m3",
+  "mysql": "8.0.46",
+  "milvus": "3.0.2",
+  "isolated_mem0_removed": true
+}

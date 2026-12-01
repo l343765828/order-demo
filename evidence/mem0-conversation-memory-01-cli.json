@@ -1,0 +1,352 @@
+{
+  "python": "3.11.7",
+  "versions": {
+    "sqlalchemy": "2.0.58",
+    "pymysql": "1.2.4",
+    "langgraph": "1.2.22",
+    "langgraph-checkpoint-mysql": "3.0.0",
+    "deepagents": "0.7.38",
+    "mcp": "2.3.0",
+    "langchain-openai": "1.8.0"
+  },
+  "turns": [
+    {
+      "session_id": "82d888c8-103b-4160-88d7-c42eb3c4cee9",
+      "host_pid": 167020,
+      "restored_checkpoint": false,
+      "message": "查一下 DEMO-1001",
+      "reply": "订单 DEMO-1001：已支付，未发货，无模拟退款记录，实付 19900 分。",
+      "model_responses": [
+        {
+          "raw": "{\n  \"intent\": \"order_question\",\n  \"order_id\": \"DEMO-1001\",\n  \"order_goal\": \"status\",\n  \"policy_request\": null,\n  \"order_id_status\": \"extracted\",\n  \"order_id_evidence\": \"查一下 DEMO-1001\",\n  \"continues_eligibility_question\": false\n}",
+          "valid": true
+        }
+      ],
+      "decisions": [
+        {
+          "intent": "order_question",
+          "order_id": "DEMO-1001",
+          "order_goal": "status"
+        }
+      ],
+      "failures": []
+    },
+    {
+      "session_id": "45407276-236e-40a5-803c-eee0cbedb421",
+      "host_pid": 60748,
+      "restored_checkpoint": false,
+      "message": "查一下 DEMO-1001，这次请详细回答。",
+      "reply": "订单 DEMO-1001：已支付，未发货，无模拟退款记录，实付 19900 分。",
+      "model_responses": [
+        {
+          "raw": "{\n  \"intent\": \"order_question\",\n  \"order_id\": \"DEMO-1001\",\n  \"order_goal\": \"status\",\n  \"policy_request\": null,\n  \"order_id_status\": \"extracted\",\n  \"order_id_evidence\": \"查一下 DEMO-1001\",\n  \"continues_eligibility_question\": false\n}",
+          "valid": true
+        }
+      ],
+      "decisions": [
+        {
+          "intent": "order_question",
+          "order_id": "DEMO-1001",
+          "order_goal": "status"
+        }
+      ],
+      "failures": []
+    },
+    {
+      "session_id": "c38e1e2e-4024-4de7-a9b9-d4ddb3243761",
+      "host_pid": 171132,
+      "restored_checkpoint": false,
+      "message": "查一下 DEMO-1001，这回说一句话就好。",
+      "reply": "订单 DEMO-1001：已支付，未发货，无模拟退款记录，实付 19900 分。",
+      "model_responses": [
+        {
+          "raw": "{\n  \"intent\": \"order_question\",\n  \"order_id\": \"DEMO-1001\",\n  \"order_goal\": \"status\",\n  \"policy_request\": null,\n  \"order_id_status\": \"extracted\",\n  \"order_id_evidence\": \"查一下 DEMO-1001\",\n  \"continues_eligibility_question\": false\n}",
+          "valid": true
+        }
+      ],
+      "decisions": [
+        {
+          "intent": "order_question",
+          "order_id": "DEMO-1001",
+          "order_goal": "status"
+        }
+      ],
+      "failures": []
+    },
+    {
+      "session_id": "616d80ca-1c2a-4dde-b3e0-61afb475b285",
+      "host_pid": 88560,
+      "restored_checkpoint": false,
+      "message": "查一下 DEMO-1001，顺便请记住以后简短回答。",
+      "reply": "订单 DEMO-1001：已支付，未发货，无模拟退款记录，实付 19900 分。",
+      "model_responses": [
+        {
+          "raw": "{\n  \"intent\": \"order_question\",\n  \"order_id\": \"DEMO-1001\",\n  \"order_goal\": \"status\",\n  \"policy_request\": null,\n  \"order_id_status\": \"extracted\",\n  \"order_id_evidence\": \"查一下 DEMO-1001\",\n  \"continues_eligibility_question\": false\n}",
+          "valid": true
+        }
+      ],
+      "decisions": [
+        {
+          "intent": "order_question",
+          "order_id": "DEMO-1001",
+          "order_goal": "status"
+        }
+      ],
+      "failures": []
+    },
+    {
+      "session_id": "5b9a78ca-9f36-4469-93b2-c563034788e9",
+      "host_pid": 82188,
+      "restored_checkpoint": true,
+      "message": "查一下 DEMO-1001",
+      "reply": "订单 DEMO-1001：已支付，未发货，无模拟退款记录，实付 19900 分。",
+      "model_responses": [
+        {
+          "raw": "{\n  \"intent\": \"order_question\",\n  \"order_id\": \"DEMO-1001\",\n  \"order_goal\": \"status\",\n  \"policy_request\": null,\n  \"order_id_status\": \"extracted\",\n  \"order_id_evidence\": \"查一下 DEMO-1001\",\n  \"continues_eligibility_question\": false\n}",
+          "valid": true
+        }
+      ],
+      "decisions": [
+        {
+          "intent": "order_question",
+          "order_id": "DEMO-1001",
+          "order_goal": "status"
+        }
+      ],
+      "failures": []
+    },
+    {
+      "session_id": "d0ead0ec-3b74-42ad-acd5-26c0755a6a80",
+      "host_pid": 91184,
+      "restored_checkpoint": false,
+      "message": "是",
+      "reply": "订单状态答复详略功能已下线。查单会按默认顺序展示完整订单事实。",
+      "model_responses": [
+        {
+          "raw": "{\n  \"intent\": \"memory_request\",\n  \"order_id\": null,\n  \"order_goal\": null,\n  \"policy_request\": null,\n  \"order_id_status\": \"missing\",\n  \"order_id_evidence\": null,\n  \"continues_eligibility_question\": false\n}",
+          "valid": true
+        }
+      ],
+      "decisions": [
+        {
+          "intent": "memory_request",
+          "order_id": null,
+          "order_goal": null
+        }
+      ],
+      "failures": []
+    },
+    {
+      "session_id": "d0ead0ec-3b74-42ad-acd5-26c0755a6a80",
+      "host_pid": 88920,
+      "restored_checkpoint": true,
+      "message": "查看我的长期偏好",
+      "reply": "订单状态答复详略功能已下线。查单会按默认顺序展示完整订单事实。",
+      "model_responses": [],
+      "decisions": [
+        {
+          "intent": "memory_request",
+          "order_id": null,
+          "order_goal": null
+        }
+      ],
+      "failures": []
+    },
+    {
+      "session_id": "d0ead0ec-3b74-42ad-acd5-26c0755a6a80",
+      "host_pid": 185316,
+      "restored_checkpoint": true,
+      "message": "请记住以后详细回答",
+      "reply": "订单状态答复详略功能已下线。查单会按默认顺序展示完整订单事实。",
+      "model_responses": [],
+      "decisions": [
+        {
+          "intent": "memory_request",
+          "order_id": null,
+          "order_goal": null
+        }
+      ],
+      "failures": []
+    },
+    {
+      "session_id": "d0ead0ec-3b74-42ad-acd5-26c0755a6a80",
+      "host_pid": 128868,
+      "restored_checkpoint": true,
+      "message": "请把我的长期偏好改为详细回答",
+      "reply": "订单状态答复详略功能已下线。查单会按默认顺序展示完整订单事实。",
+      "model_responses": [],
+      "decisions": [
+        {
+          "intent": "memory_request",
+          "order_id": null,
+          "order_goal": null
+        }
+      ],
+      "failures": []
+    },
+    {
+      "session_id": "d0ead0ec-3b74-42ad-acd5-26c0755a6a80",
+      "host_pid": 75244,
+      "restored_checkpoint": true,
+      "message": "请删除我的答复详略偏好",
+      "reply": "订单状态答复详略功能已下线。查单会按默认顺序展示完整订单事实。",
+      "model_responses": [],
+      "decisions": [
+        {
+          "intent": "memory_request",
+          "order_id": null,
+          "order_goal": null
+        }
+      ],
+      "failures": []
+    },
+    {
+      "session_id": "d0ead0ec-3b74-42ad-acd5-26c0755a6a80",
+      "host_pid": 185512,
+      "restored_checkpoint": true,
+      "message": "能退吗？",
+      "reply": "请提供要咨询资格的演示订单编号。",
+      "model_responses": [
+        {
+          "raw": "{\n  \"intent\": \"order_question\",\n  \"order_id\": null,\n  \"order_goal\": \"eligibility\",\n  \"policy_request\": null,\n  \"order_id_status\": \"missing\",\n  \"order_id_evidence\": null,\n  \"continues_eligibility_question\": false\n}",
+          "valid": true
+        }
+      ],
+      "decisions": [
+        {
+          "intent": "order_question",
+          "order_id": null,
+          "order_goal": "eligibility"
+        }
+      ],
+      "failures": []
+    },
+    {
+      "session_id": "d0ead0ec-3b74-42ad-acd5-26c0755a6a80",
+      "host_pid": 162348,
+      "restored_checkpoint": true,
+      "message": "是 DEMO-1001，谢谢。",
+      "reply": "订单 DEMO-1001：已支付，未发货，无模拟退款记录，实付 19900 分。\n按办理规则：已支付、未发货且尚未退款，符合整单原路退款条件。 本轮仅解释资格。",
+      "model_responses": [
+        {
+          "raw": "{\n  \"intent\": \"order_question\",\n  \"order_id\": \"DEMO-1001\",\n  \"order_goal\": \"eligibility\",\n  \"policy_request\": null,\n  \"order_id_status\": \"extracted\",\n  \"order_id_evidence\": \"是 DEMO-1001，谢谢。\",\n  \"continues_eligibility_question\": true\n}",
+          "valid": true
+        }
+      ],
+      "decisions": [
+        {
+          "intent": "order_question",
+          "order_id": "DEMO-1001",
+          "order_goal": "eligibility"
+        }
+      ],
+      "failures": []
+    },
+    {
+      "session_id": "d0ead0ec-3b74-42ad-acd5-26c0755a6a80",
+      "host_pid": 188088,
+      "restored_checkpoint": true,
+      "message": "查一下 DEMO-1001",
+      "reply": "订单 DEMO-1001：已支付，未发货，无模拟退款记录，实付 19900 分。",
+      "model_responses": [
+        {
+          "raw": "{\n  \"intent\": \"order_question\",\n  \"order_id\": \"DEMO-1001\",\n  \"order_goal\": \"status\",\n  \"policy_request\": null,\n  \"order_id_status\": \"extracted\",\n  \"order_id_evidence\": \"查一下 DEMO-1001\",\n  \"continues_eligibility_question\": false\n}",
+          "valid": true
+        }
+      ],
+      "decisions": [
+        {
+          "intent": "order_question",
+          "order_id": "DEMO-1001",
+          "order_goal": "status"
+        }
+      ],
+      "failures": []
+    },
+    {
+      "session_id": "02cde335-9236-4962-b7c8-59f9f556bfd8",
+      "host_pid": 132432,
+      "restored_checkpoint": false,
+      "message": "查一下订单",
+      "reply": "请提供一个要查询的演示订单编号。",
+      "model_responses": [
+        {
+          "raw": "{\n  \"intent\": \"order_question\",\n  \"order_id\": null,\n  \"order_goal\": \"status\",\n  \"policy_request\": null,\n  \"order_id_status\": \"missing\",\n  \"order_id_evidence\": null,\n  \"continues_eligibility_question\": false\n}",
+          "valid": true
+        }
+      ],
+      "decisions": [
+        {
+          "intent": "order_question",
+          "order_id": null,
+          "order_goal": "status"
+        }
+      ],
+      "failures": []
+    },
+    {
+      "session_id": "02cde335-9236-4962-b7c8-59f9f556bfd8",
+      "host_pid": 185172,
+      "restored_checkpoint": true,
+      "message": "是",
+      "reply": "请提供一个要查询的演示订单编号。",
+      "model_responses": [],
+      "decisions": [],
+      "failures": []
+    },
+    {
+      "session_id": "02cde335-9236-4962-b7c8-59f9f556bfd8",
+      "host_pid": 187644,
+      "restored_checkpoint": true,
+      "message": "我的订单号是 DEMO-1001，这次请详细回答。",
+      "reply": "订单 DEMO-1001：已支付，未发货，无模拟退款记录，实付 19900 分。",
+      "model_responses": [],
+      "decisions": [
+        {
+          "intent": "order_question",
+          "order_id": "DEMO-1001",
+          "order_goal": "status"
+        }
+      ],
+      "failures": []
+    }
+  ],
+  "model": "Qwen/Qwen3-14B",
+  "mysql": "8.0.46",
+  "legacy_fixture": {
+    "stored_detail": "brief",
+    "sessions": [
+      "5b9a78ca-9f36-4469-93b2-c563034788e9",
+      "d0ead0ec-3b74-42ad-acd5-26c0755a6a80"
+    ],
+    "history": [
+      [
+        "user",
+        "我平时喜欢简短的回答"
+      ],
+      [
+        "assistant",
+        "以后查单也用简短格式吗？"
+      ]
+    ],
+    "follow_up_stage": "confirmation",
+    "checkpoint_channels": [
+      "history",
+      "trace_id",
+      "refund_source",
+      "reply",
+      "business_text",
+      "status_order_id",
+      "response_detail",
+      "intent_failed",
+      "status_number_required"
+    ]
+  },
+  "cli_help": "usage: cli.py [-h] [--session SESSION]\n              [--message MESSAGE | --history | --init-checkpoints]\n\n演示订单查询、退款政策咨询与模拟退款。查单按默认顺序展示完整订单事实。\n\noptions:\n  -h, --help          show this help message and exit\n  --session SESSION   继续本人已有会话\n  --message MESSAGE   发送一条消费者消息后退出\n  --history           读取原文与当前 checkpoint 状态\n  --init-checkpoints  显式初始化 checkpoint 表\n",
+  "verified_history_messages": 36,
+  "legacy_rows_and_business_records_unchanged": true,
+  "mcp_pid": 192188,
+  "mcp_order_reads": 8,
+  "mcp_refund_writes": 0,
+  "isolated_db_removed": true
+}

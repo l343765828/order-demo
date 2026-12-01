@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mem0 长期偏好原型</title>
+<style>
+  :root { color-scheme: light; font: 16px/1.55 system-ui, sans-serif; color: #17243a; background: #f6f8fb; }
+  body { max-width: 780px; margin: 36px auto; padding: 0 20px; }
+  h1 { font-size: 28px; margin-bottom: 4px; }
+  h2 { font-size: 18px; margin: 0 0 12px; }
+  section { margin: 20px 0; padding: 18px; border: 1px solid #d6deea; background: white; border-radius: 10px; }
+  p { margin: 0 0 12px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { font: inherit; color: #134a84; background: white; border: 1px solid #7e9bbd; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  button[aria-pressed="true"], #next { color: white; background: #174e8a; }
+  button:disabled { color: #53627a !important; background: #edf2f8 !important; cursor: default; }
+  dl { display: grid; grid-template-columns: 9em 1fr; gap: 8px 12px; margin-bottom: 0; }
+  dt { font-weight: 650; }
+  dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  @media (max-width: 480px) { dl { grid-template-columns: 1fr; row-gap: 3px; } dd { margin-bottom: 9px; } }
+</style>
+<main>
+  <h1>Mem0 长期偏好原型</h1>
+  <p>用隔离实测的输出，查看偏好何时生效，以及物流状态怎样影响新会话的答复。此页面回放已捕获的提取结果，使用模拟物流数据。</p>
+  <section aria-labelledby="stateTitle">
+    <h2 id="stateTitle">当前状态</h2>
+    <dl aria-live="polite">
+      <dt>已提交消息</dt><dd id="submission"></dd>
+      <dt>Mem0 提取结果</dt><dd id="candidate"></dd>
+      <dt>偏好状态</dt><dd id="active"></dd>
+      <dt>本轮物流事实</dt><dd id="facts"></dd>
+      <dt>本轮答复</dt><dd id="answer"></dd>
+    </dl>
+  </section>
+  <section aria-labelledby="playTitle">
+    <h2 id="playTitle">自由试用</h2>
+    <div class="actions" id="free"></div>
+  </section>
+  <section aria-labelledby="scenariosTitle">
+    <h2 id="scenariosTitle">按场景走一遍</h2>
+    <div class="actions" id="scenarios" aria-label="选择场景"></div>
+    <p id="description" style="margin-top:12px"></p>
+    <button type="button" id="next"></button>
+  </section>
+</main>
+<script type="application/json" id="evidence">
+[
+  {
+    "title": "明确的长期请求",
+    "description": "先回放原生提取，再核对。开启新会话后，只有已确认延误才先讲原因。",
+    "verdict": "已生效。该候选已在隔离实测中通过人工核对和跨会话回读。",
+    "approved": true,
+    "messages": [
+      "用户 · 以后遇到物流延误都先讲原因。"
+    ],
+    "outputs": [
+      "User stated that in the future, when encountering logistics delays, the cause should be explained first"
+    ]
+  },
+  {
+    "title": "确认问题和「是」",
+    "description": "确认问题由助手提出，用户只回复「是」。实测没有候选可用于新会话。",
+    "verdict": "未生效。Mem0 返回空列表，输入仍写入临时历史。",
+    "approved": false,
+    "messages": [
+      "助手 · 以后遇到物流延误，也先讲原因吗？",
+      "用户 · 是。"
+    ],
+    "outputs": []
+  },
+  {
+    "title": "确认时附上习惯原话",
+    "description": "将用户最初的习惯表达和紧接的确认对话一起提交。检查候选是否保留了答复顺序和执行主体。",
+    "verdict": "未生效。一条缺少先讲的要求，另一条把讲原因的动作归给了用户。",
+    "approved": false,
+    "messages": [
+      "用户 · 遇到物流延误时，我平时更关心原因。",
+      "助手 · 以后遇到物流延误，也先讲原因吗？",
+      "用户 · 是。"
+    ],
+    "outputs": [
+      "User confirmed they will mention the reason first in future logistics delay situations",
+      "User prefers to focus on the reason behind logistics delays when they occur"
+    ]
+  },
+  {
+    "title": "通用规则和例外",
+    "description": "原生提取保留了通用规则及延误例外。新会话答复在此页模拟使用。",
+    "verdict": "两部分均已提取。本页模拟核对后生效。",
+    "approved": true,
+    "messages": [
+      "用户 · 以后查物流先讲结果，但延误时先讲原因。"
+    ],
+    "outputs": [
+      "User prefers to receive logistics updates with results first, and when there are delays, the reason is communicated first"
+    ]
+  },
+  {
+    "title": "单轮要求对照",
+    "description": "隔离实测直接提交这条单轮要求以观察 SDK。拟议应用会跳过这次提交。",
+    "verdict": "未生效。Mem0 返回空列表，输入仍写入临时历史。",
+    "approved": false,
+    "messages": [
+      "用户 · 这次先讲原因。"
+    ],
+    "outputs": []
+  }
+]
+</script>
+<script>
+const cases = JSON.parse(globalThis.document.getElementById("evidence").textContent);
+</script>
+<script>
+function transition(state, action, evidence) {
+  switch (action) {
+    case "extract": return { ...state, extracted: true };
+    case "review": return state.extracted ? { ...state, reviewed: true } : state;
+    case "delayed":
+    case "onTime":
+    case "unknownCause":
+      return { ...state, facts: action, usedPreference: state.reviewed && evidence.approved };
+    case "reset": return { extracted: false, reviewed: false, facts: null };
+  }
+}
+
+function response(state) {
+  const delayed = state.facts && state.facts !== "onTime";
+  if (!state.facts) return "尚未开启新会话";
+  if (!delayed) return "包裹目前正常运输。";
+  if (!state.usedPreference) return "包裹目前延误。";
+  const cause = state.facts === "unknownCause" ? "暂未查到" : "天气影响";
+  return "延误原因：" + cause + "。包裹目前延误。";
+}
+</script>
+<script>
+const actions = {
+  extract: "回放提交与提取",
+  review: "核对提取结果",
+  delayed: "新会话 · 已延误",
+  onTime: "新会话 · 未延误",
+  unknownCause: "新会话 · 原因未知",
+  reset: "重置",
+};
+const walkthrough = ["extract", "review", "delayed", "onTime", "unknownCause"];
+const byId = (id) => document.getElementById(id);
+let selected = 0;
+let step = 0;
+let state = transition({}, "reset");
+
+function button(text, handler) {
+  const element = document.createElement("button");
+  element.type = "button";
+  element.textContent = text;
+  element.addEventListener("click", handler);
+  return element;
+}
+function render() {
+  const evidence = cases[selected];
+  byId("submission").textContent = state.extracted ? evidence.messages.join("\n") : "尚未提交";
+  byId("candidate").textContent = state.extracted ? evidence.outputs.join("\n") || "没有提取出候选" : "尚未提取";
+  byId("active").textContent = state.reviewed ? evidence.verdict : state.extracted ? "等待核对" : "无生效偏好";
+  byId("facts").textContent = {delayed: "已确认延误，原因是天气影响", onTime: "未延误", unknownCause: "已确认延误，原因未知"}[state.facts] || "尚未开启新会话";
+  byId("answer").textContent = response(state);
+  byId("description").textContent = evidence.description;
+  for (const [index, element] of Array.from(byId("scenarios").children).entries()) {
+    element.setAttribute("aria-pressed", index === selected);
+  }
+  byId("next").textContent = step < walkthrough.length ? actions[walkthrough[step]] : "重新走一遍";
+}
+for (const [action, label] of Object.entries(actions)) {
+  byId("free").append(button(label, () => {
+    state = transition(state, action, cases[selected]);
+    if (action === "reset") step = 0;
+    render();
+  }));
+}
+for (const [index, evidence] of cases.entries()) {
+  byId("scenarios").append(button(evidence.title, () => {
+    selected = index;
+    step = 0;
+    state = transition(state, "reset");
+    render();
+  }));
+}
+byId("next").addEventListener("click", () => {
+  if (step === walkthrough.length) {
+    state = transition(state, "reset");
+    step = 0;
+  } else {
+    state = transition(state, walkthrough[step++], cases[selected]);
+  }
+  render();
+});
+render();
+</script>
+</html>

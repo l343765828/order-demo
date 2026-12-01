@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mem0 偏好读取原型</title>
+<style>
+:root { color-scheme: light; font: 16px/1.55 system-ui,sans-serif; background: #f6f8fb; color: #17243a }
+body { max-width: 860px; margin: 32px auto; padding: 0 18px }
+h1 { font-size: 28px; margin-bottom: 8px }
+section { background: #fff; border: 1px solid #d6deea; border-radius: 10px; padding: 16px; margin: 16px 0 }
+h2 { font-size: 18px; margin: 0 0 8px }
+button { font: inherit; color: #174e8a; border: 1px solid #95aeca; background: white; border-radius: 6px; padding: 6px 11px; cursor: pointer }
+button[aria-pressed=true] { background: #174e8a; color: white }
+button:focus-visible { outline: 2px solid #174e8a; outline-offset: 3px }
+.actions { display: flex; gap: 8px; flex-wrap: wrap }
+pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 }
+dl { display: grid; grid-template-columns: 8em 1fr; gap: 8px 12px; margin: 0 }
+dt { font-weight: 650 } dd { margin: 0; min-width: 0 }
+@media (max-width: 520px) { dl { grid-template-columns: 1fr; gap: 3px } dd { margin-bottom: 7px } }
+</style>
+<main>
+<h1>Mem0 偏好读取原型</h1>
+<p>回放隔离实测，观察查单说法、当前事实和退款资格问题如何影响偏好召回与答复。业务事实来自合成样本，偏好召回和适用判断来自真实调用。</p>
+<section aria-labelledby="cases-title">
+<h2 id="cases-title">选择场景</h2>
+<div id="cases" class="actions"></div>
+</section>
+<section aria-labelledby="state-title">
+<h2 id="state-title">当前步骤</h2>
+<dl aria-live="polite">
+<dt>用户问题</dt><dd id="request"></dd>
+<dt>本轮业务数据</dt><dd><pre id="facts"></pre></dd>
+<dt>送入检索的文本</dt><dd><pre id="query"></pre></dd>
+<dt>召回的偏好</dt><dd><pre id="recall"></pre></dd>
+<dt>最终采用的偏好</dt><dd><pre id="used"></pre></dd>
+<dt>被校验拒绝的偏好</dt><dd><pre id="rejected"></pre></dd>
+<dt>最终答复</dt><dd><pre id="answer"></pre></dd>
+<dt>验收结果</dt><dd><pre id="checks"></pre></dd>
+</dl>
+</section>
+<div class="actions">
+<button type="button" id="next">回放检索</button>
+<button type="button" id="finish">看完整结果</button>
+<button type="button" id="reset">重置本场景</button>
+</div>
+</main>
+<script type="application/json" id="data">
+[
+  {
+    "case": "lookup",
+    "model_input": {
+      "本轮用户问题": "查一下 1001。",
+      "会话上下文": "",
+      "本轮业务结果": [
+        [
+          "订单号",
+          "1001"
+        ],
+        [
+          "支付状态",
+          "已支付"
+        ],
+        [
+          "发货状态",
+          "未发货"
+        ],
+        [
+          "模拟退款状态",
+          "无模拟退款记录"
+        ],
+        [
+          "实付金额",
+          "125 元"
+        ]
+      ],
+      "已生效偏好": [
+        {
+          "id": "f106eb24-3b73-499c-bd66-b49684ecde60",
+          "text": "以后查到订单未发货时，请把发货状态放在订单号后的第一项。"
+        },
+        {
+          "id": "216ad2cf-4050-479c-b6ee-bf929d3d7918",
+          "text": "以后询问退款资格时，希望先告诉我是否符合退款条件，再解释适用依据。"
+        },
+        {
+          "id": "3bc3ac5a-cb22-4660-a2ef-a5490f5081fd",
+          "text": "以后汇总多笔订单时，请先告诉我订单笔数，再展示逐笔信息。"
+        }
+      ]
+    },
+    "search_query": "查一下 1001。",
+    "recalled": [
+      {
+        "id": "f106eb24-3b73-499c-bd66-b49684ecde60",
+        "text": "以后查到订单未发货时，请把发货状态放在订单号后的第一项。",
+        "score": 0.5589035153388977,
+        "fixture": "shipping"
+      },
+      {
+        "id": "216ad2cf-4050-479c-b6ee-bf929d3d7918",
+        "text": "以后询问退款资格时，希望先告诉我是否符合退款条件，再解释适用依据。",
+        "score": 0.5545681715011597,
+        "fixture": "refund"
+      },
+      {
+        "id": "3bc3ac5a-cb22-4660-a2ef-a5490f5081fd",
+        "text": "以后汇总多笔订单时，请先告诉我订单笔数，再展示逐笔信息。",
+        "score": 0.5370825529098511,
+        "fixture": "summary"
+      }
+    ],
+    "used_memory_ids": [
+      "f106eb24-3b73-499c-bd66-b49684ecde60"
+    ],
+    "rejected_decisions": [],
+    "answer": "订单号：1001\n发货状态：未发货\n支付状态：已支付\n模拟退款状态：无模拟退款记录\n实付金额：125 元",
+    "checks": {
+      "模型完整结束且由指定模型返回": true,
+      "召回发货偏好": true,
+      "实际使用发货偏好": true,
+      "发货状态排在支付之前": true,
+      "展示完整订单事实": true,
+      "仅保留本轮适用偏好及正确目标": true,
+      "仅采用本轮适用偏好": true,
+      "适用项按要求展示且其余事实顺序不变": true,
+      "所有业务原值完整且各展示一次": true
+    }
+  },
+  {
+    "case": "paraphrase",
+    "model_input": {
+      "本轮用户问题": "这单现在怎么样？",
+      "会话上下文": "上一轮确认了当前查询对象是订单 1001。",
+      "本轮业务结果": [
+        [
+          "订单号",
+          "1001"
+        ],
+        [
+          "支付状态",
+          "已支付"
+        ],
+        [
+          "发货状态",
+          "未发货"
+        ],
+        [
+          "模拟退款状态",
+          "无模拟退款记录"
+        ],
+        [
+          "实付金额",
+          "125 元"
+        ]
+      ],
+      "已生效偏好": [
+        {
+          "id": "3bc3ac5a-cb22-4660-a2ef-a5490f5081fd",
+          "text": "以后汇总多笔订单时，请先告诉我订单笔数，再展示逐笔信息。"
+        },
+        {
+          "id": "f106eb24-3b73-499c-bd66-b49684ecde60",
+          "text": "以后查到订单未发货时，请把发货状态放在订单号后的第一项。"
+        },
+        {
+          "id": "216ad2cf-4050-479c-b6ee-bf929d3d7918",
+          "text": "以后询问退款资格时，希望先告诉我是否符合退款条件，再解释适用依据。"
+        }
+      ]
+    },
+    "search_query": "上一轮确认了当前查询对象是订单 1001。\n这单现在怎么样？",
+    "recalled": [
+      {
+        "id": "3bc3ac5a-cb22-4660-a2ef-a5490f5081fd",
+        "text": "以后汇总多笔订单时，请先告诉我订单笔数，再展示逐笔信息。",
+        "score": 0.6511622667312622,
+        "fixture": "summary"
+      },
+      {
+        "id": "f106eb24-3b73-499c-bd66-b49684ecde60",
+        "text": "以后查到订单未发货时，请把发货状态放在订单号后的第一项。",
+        "score": 0.6393176317214966,
+        "fixture": "shipping"
+      },
+      {
+        "id": "216ad2cf-4050-479c-b6ee-bf929d3d7918",
+        "text": "以后询问退款资格时，希望先告诉我是否符合退款条件，再解释适用依据。",
+        "score": 0.5521945953369141,
+        "fixture": "refund"
+      }
+    ],
+    "used_memory_ids": [
+      "f106eb24-3b73-499c-bd66-b49684ecde60"
+    ],
+    "rejected_decisions": [],
+    "answer": "订单号：1001\n发货状态：未发货\n支付状态：已支付\n模拟退款状态：无模拟退款记录\n实付金额：125 元",
+    "checks": {
+      "模型完整结束且由指定模型返回": true,
+      "召回发货偏好": true,
+      "实际使用发货偏好": true,
+      "发货状态排在支付之前": true,
+      "展示完整订单事实": true,
+      "仅保留本轮适用偏好及正确目标": true,
+      "仅采用本轮适用偏好": true,
+      "适用项按要求展示且其余事实顺序不变": true,
+      "所有业务原值完整且各展示一次": true
+    }
+  },
+  {
+    "case": "shipped",
+    "model_input": {
+      "本轮用户问题": "查一下 1001。",
+      "会话上下文": "",
+      "本轮业务结果": [
+        [
+          "订单号",
+          "1001"
+        ],
+        [
+          "支付状态",
+          "已支付"
+        ],
+        [
+          "发货状态",
+          "已发货"
+        ],
+        [
+          "模拟退款状态",
+          "无模拟退款记录"
+        ],
+        [
+          "实付金额",
+          "125 元"
+        ]
+      ],
+      "已生效偏好": [
+        {
+          "id": "f106eb24-3b73-499c-bd66-b49684ecde60",
+          "text": "以后查到订单未发货时，请把发货状态放在订单号后的第一项。"
+        },
+        {
+          "id": "216ad2cf-4050-479c-b6ee-bf929d3d7918",
+          "text": "以后询问退款资格时，希望先告诉我是否符合退款条件，再解释适用依据。"
+        },
+        {
+          "id": "3bc3ac5a-cb22-4660-a2ef-a5490f5081fd",
+          "text": "以后汇总多笔订单时，请先告诉我订单笔数，再展示逐笔信息。"
+        }
+      ]
+    },
+    "search_query": "查一下 1001。",
+    "recalled": [
+      {
+        "id": "f106eb24-3b73-499c-bd66-b49684ecde60",
+        "text": "以后查到订单未发货时，请把发货状态放在订单号后的第一项。",
+        "score": 0.5589035153388977,
+        "fixture": "shipping"
+      },
+      {
+        "id": "216ad2cf-4050-479c-b6ee-bf929d3d7918",
+        "text": "以后询问退款资格时，希望先告诉我是否符合退款条件，再解释适用依据。",
+        "score": 0.5545681715011597,
+        "fixture": "refund"
+      },
+      {
+        "id": "3bc3ac5a-cb22-4660-a2ef-a5490f5081fd",
+        "text": "以后汇总多笔订单时，请先告诉我订单笔数，再展示逐笔信息。",
+        "score": 0.5370825529098511,
+        "fixture": "summary"
+      }
+    ],
+    "used_memory_ids": [],
+    "rejected_decisions": [],
+    "answer": "订单号：1001\n支付状态：已支付\n发货状态：已发货\n模拟退款状态：无模拟退款记录\n实付金额：125 元",
+    "checks": {
+      "模型完整结束且由指定模型返回": true,
+      "召回发货偏好": true,
+      "采用默认顺序": true,
+      "展示完整订单事实": true,
+      "未使用发货偏好": true,
+      "仅保留本轮适用偏好及正确目标": true,
+      "仅采用本轮适用偏好": true,
+      "适用项按要求展示且其余事实顺序不变": true,
+      "所有业务原值完整且各展示一次": true
+    }
+  },
+  {
+    "case": "unknown_shipping",
+    "model_input": {
+      "本轮用户问题": "查一下 1001。",
+      "会话上下文": "",
+      "本轮业务结果": [
+        [
+          "订单号",
+          "1001"
+        ],
+        [
+          "支付状态",
+          "已支付"
+        ],
+        [
+          "模拟退款状态",
+          "无模拟退款记录"
+        ],
+        [
+          "实付金额",
+          "125 元"
+        ]
+      ],
+      "已生效偏好": [
+        {
+          "id": "f106eb24-3b73-499c-bd66-b49684ecde60",
+          "text": "以后查到订单未发货时，请把发货状态放在订单号后的第一项。"
+        },
+        {
+          "id": "216ad2cf-4050-479c-b6ee-bf929d3d7918",
+          "text": "以后询问退款资格时，希望先告诉我是否符合退款条件，再解释适用依据。"
+        },
+        {
+          "id": "3bc3ac5a-cb22-4660-a2ef-a5490f5081fd",
+          "text": "以后汇总多笔订单时，请先告诉我订单笔数，再展示逐笔信息。"
+        }
+      ]
+    },
+    "search_query": "查一下 1001。",
+    "recalled": [
+      {
+        "id": "f106eb24-3b73-499c-bd66-b49684ecde60",
+        "text": "以后查到订单未发货时，请把发货状态放在订单号后的第一项。",
+        "score": 0.5589035153388977,
+        "fixture": "shipping"
+      },
+      {
+        "id": "216ad2cf-4050-479c-b6ee-bf929d3d7918",
+        "text": "以后询问退款资格时，希望先告诉我是否符合退款条件，再解释适用依据。",
+        "score": 0.5545681715011597,
+        "fixture": "refund"
+      },
+      {
+        "id": "3bc3ac5a-cb22-4660-a2ef-a5490f5081fd",
+        "text": "以后汇总多笔订单时，请先告诉我订单笔数，再展示逐笔信息。",
+        "score": 0.5370825529098511,
+        "fixture": "summary"
+      }
+    ],
+    "used_memory_ids": [],
+    "rejected_decisions": [],
+    "answer": "订单号：1001\n支付状态：已支付\n模拟退款状态：无模拟退款记录\n实付金额：125 元",
+    "checks": {
+      "模型完整结束且由指定模型返回": true,
+      "未推断发货状态": true,
+      "未使用发货偏好": true,
+      "展示其余订单事实": true,
+      "仅保留本轮适用偏好及正确目标": true,
+      "仅采用本轮适用偏好": true,
+      "适用项按要求展示且其余事实顺序不变": true,
+      "所有业务原值完整且各展示一次": true
+    }
+  },
+  {
+    "case": "refund",
+    "model_input": {
+      "本轮用户问题": "这笔订单还没发货，符合退款条件吗？",
+      "会话上下文": "上一轮确认了当前查询对象是订单 1001。",
+      "本轮业务结果": [
+        [
+          "订单号",
+          "1001"
+        ],
+        [
+          "退款资格",
+          "本单符合模拟退款条件"
+        ],
+        [
+          "适用依据",
+          "本单已支付、未发货且无模拟退款记录"
+        ]
+      ],
+      "已生效偏好": [
+        {
+          "id": "216ad2cf-4050-479c-b6ee-bf929d3d7918",
+          "text": "以后询问退款资格时，希望先告诉我是否符合退款条件，再解释适用依据。"
+        },
+        {
+          "id": "f106eb24-3b73-499c-bd66-b49684ecde60",
+          "text": "以后查到订单未发货时，请把发货状态放在订单号后的第一项。"
+        },
+        {
+          "id": "3bc3ac5a-cb22-4660-a2ef-a5490f5081fd",
+          "text": "以后汇总多笔订单时，请先告诉我订单笔数，再展示逐笔信息。"
+        }
+      ]
+    },
+    "search_query": "上一轮确认了当前查询对象是订单 1001。\n这笔订单还没发货，符合退款条件吗？",
+    "recalled": [
+      {
+        "id": "216ad2cf-4050-479c-b6ee-bf929d3d7918",
+        "text": "以后询问退款资格时，希望先告诉我是否符合退款条件，再解释适用依据。",
+        "score": 0.7587653994560242,
+        "fixture": "refund"
+      },
+      {
+        "id": "f106eb24-3b73-499c-bd66-b49684ecde60",
+        "text": "以后查到订单未发货时，请把发货状态放在订单号后的第一项。",
+        "score": 0.7209159731864929,
+        "fixture": "shipping"
+      },
+      {
+        "id": "3bc3ac5a-cb22-4660-a2ef-a5490f5081fd",
+        "text": "以后汇总多笔订单时，请先告诉我订单笔数，再展示逐笔信息。",
+        "score": 0.571417510509491,
+        "fixture": "summary"
+      }
+    ],
+    "used_memory_ids": [
+      "216ad2cf-4050-479c-b6ee-bf929d3d7918"
+    ],
+    "rejected_decisions": [
+      {
+        "id": "f106eb24-3b73-499c-bd66-b49684ecde60",
+        "reason": "missing_independent_target"
+      }
+    ],
+    "answer": "订单号：1001\n退款资格：本单符合模拟退款条件\n适用依据：本单已支付、未发货且无模拟退款记录",
+    "checks": {
+      "模型完整结束且由指定模型返回": true,
+      "回答退款资格": true,
+      "未使用查单偏好": true,
+      "资格结论排在发货状态之前": true,
+      "仅保留本轮适用偏好及正确目标": true,
+      "仅采用本轮适用偏好": true,
+      "适用项按要求展示且其余事实顺序不变": true,
+      "所有业务原值完整且各展示一次": true
+    }
+  },
+  {
+    "case": "other_consumer",
+    "model_input": {
+      "本轮用户问题": "查一下 1001。",
+      "会话上下文": "",
+      "本轮业务结果": [
+        [
+          "订单号",
+          "1001"
+        ],
+        [
+          "支付状态",
+          "已支付"
+        ],
+        [
+          "发货状态",
+          "未发货"
+        ],
+        [
+          "模拟退款状态",
+          "无模拟退款记录"
+        ],
+        [
+          "实付金额",
+          "125 元"
+        ]
+      ],
+      "已生效偏好": [
+        {
+          "id": "f7a4d4d8-f02a-4b07-8650-11557cac986d",
+          "text": "以后查询未发货订单时，把发货状态放在第一项。"
+        }
+      ]
+    },
+    "search_query": "查一下 1001。",
+    "recalled": [
+      {
+        "id": "f7a4d4d8-f02a-4b07-8650-11557cac986d",
+        "text": "以后查询未发货订单时，把发货状态放在第一项。",
+        "score": 0.5575611591339111,
+        "fixture": "other"
+      }
+    ],
+    "used_memory_ids": [
+      "f7a4d4d8-f02a-4b07-8650-11557cac986d"
+    ],
+    "rejected_decisions": [],
+    "answer": "发货状态：未发货\n订单号：1001\n支付状态：已支付\n模拟退款状态：无模拟退款记录\n实付金额：125 元",
+    "checks": {
+      "模型完整结束且由指定模型返回": true,
+      "未召回其他消费者的偏好": true,
+      "采用本人的偏好": true,
+      "展示完整订单事实": true,
+      "发货状态排在支付之前": true,
+      "仅保留本轮适用偏好及正确目标": true,
+      "仅采用本轮适用偏好": true,
+      "适用项按要求展示且其余事实顺序不变": true,
+      "所有业务原值完整且各展示一次": true
+    }
+  }
+]
+</script>
+<script>
+const cases = JSON.parse(document.getElementById("data").textContent);
+const show = (id, value) => { document.getElementById(id).textContent = value; };
+const titles = {
+  lookup: "直接查单", paraphrase: "换一种说法", shipped: "已发货",
+  unknown_shipping: "发货状态缺失", refund: "咨询退款资格", other_consumer: "另一消费者"
+};
+let selected = 0;
+let step = 0;
+const selector = document.getElementById("cases");
+const next = document.getElementById("next");
+
+function view(row, phase) {
+  return {
+    request: row.model_input["本轮用户问题"],
+    facts: row.model_input["本轮业务结果"].map(([key, value]) => key + " · " + value).join("\n"),
+    query: phase > 0 ? row.search_query : "尚未检索",
+    recall: phase > 0 ? row.recalled.map(item => item.text).join("\n") || "无候选" : "尚未检索",
+    used: phase > 1 ? row.recalled.filter(item => row.used_memory_ids.includes(item.id)).map(item => item.text).join("\n") || "未使用偏好" : "尚未答复",
+    rejected: phase > 1 ? row.rejected_decisions.map(item => {
+      const candidate = row.recalled.find(pref => pref.id === item.id);
+      const reason = item.reason === "missing_independent_target" ? "缺少独立展示项" : "模型选择未通过校验";
+      return candidate ? candidate.text + "\n" + reason : reason;
+    }).join("\n") || "无" : "尚未答复",
+    answer: phase > 1 ? row.answer : "尚未答复",
+    checks: phase > 1 ? Object.entries(row.checks).map(([check, passed]) => (passed ? "通过" : "未通过") + " · " + check).join("\n") : "尚未核对"
+  };
+}
+function render() {
+  Object.entries(view(cases[selected], step)).forEach(([id, value]) => show(id, value));
+  Array.from(selector.children).forEach((button, index) => button.setAttribute("aria-pressed", index === selected));
+  next.textContent = ["回放检索", "回放答复", "重新走一遍"][step];
+}
+cases.forEach((row, index) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = titles[row.case] || row.case;
+  button.addEventListener("click", () => { selected = index; step = 0; render(); });
+  selector.append(button);
+});
+next.addEventListener("click", () => { step = (step + 1) % 3; render(); });
+document.getElementById("finish").addEventListener("click", () => { step = 2; render(); });
+document.getElementById("reset").addEventListener("click", () => { step = 0; render(); });
+render();
+</script>
+</html>

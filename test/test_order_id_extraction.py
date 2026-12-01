@@ -128,6 +128,7 @@ def test_no_unique_order_prompts_for_this_turns_number(current, status, reply):
 
 @pytest.mark.parametrize("current,output,question,goal,pending,calls", [
     ("demo-1002", None, "这笔订单可以整单退款吗？", OrderGoal.ELIGIBILITY, None, 0),
+    ("demo-1002，顺便查看我的长期偏好。", None, "这笔订单可以整单退款吗？", OrderGoal.ELIGIBILITY, None, 0),
     ("是 demo-1002，谢谢", model_result("demo-1002", status="extracted", evidence="是 demo-1002", goal="eligibility",
                                      continues=True), "这笔订单可以整单退款吗？", OrderGoal.ELIGIBILITY, None, 1),
     ("还是刚才那个", model_result(goal="eligibility", continues=True), "这笔订单可以整单退款吗？", OrderGoal.ELIGIBILITY,
@@ -246,6 +247,8 @@ def test_invalid_model_output_or_timeout_uses_existing_fallback(invalid):
 @pytest.mark.parametrize("current,expected,calls", [
     ("请帮我退 demo-1002", True, 0),
     ("如果能退，就帮我退 DEMO-1002", True, 0),
+    ("帮我退 DEMO-1002，顺便告诉我依据，顺便查看我的长期偏好。", True, 0),
+    ("帮我退 DEMO-1002，顺便告诉我依据，这回说一句话就好。", True, 0),
     ("DEMO-1002，请帮我办理退款。", True, 1),
     ("客服说退款要三天。DEMO-1002，请帮我办理退款。", True, 1),
     ("客服说订单符合退款条件，请帮我退 DEMO-1002。", True, 1),
@@ -295,6 +298,8 @@ def test_model_order_selection_cannot_replace_independent_refund_authorization(c
     assert dispatches.mock_calls == []
     if expected:
         assert state.refund_authorization.order_id == "DEMO-1002"
+        if "告诉我依据" in current:
+            assert state.decision.policy_request == "basis"
         assert state.order_result.status is OrderQueryStatus.UNAVAILABLE
         assert state.refund_result.reason is RefundReason.UNAVAILABLE_ORDER
 

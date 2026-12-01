@@ -1,0 +1,398 @@
+{
+  "date": "2026-11-30",
+  "reviewed_texts": {
+    "explicit": [
+      "User stated that in the future, when encountering logistics delays, the cause should be explained first"
+    ]
+  },
+  "reported_context_error": {
+    "request_case": "explicit",
+    "input_tokens": 8012,
+    "context_limit": 8192,
+    "configured_output_tokens": 512,
+    "http_status": 400
+  },
+  "runs": [
+    {
+      "purpose": "默认提示词的基线提取",
+      "versions": {
+        "mem0ai": "2.2.1",
+        "pymilvus": "2.6.17",
+        "milvus": "3.0.2"
+      },
+      "model": "Qwen/Qwen3-8B",
+      "max_tokens": 128,
+      "embedding": "BAAI/bge-m3",
+      "strong_consistency": true,
+      "different_consumer_empty": true,
+      "isolated_resources_cleaned": true,
+      "reviewed_texts": {},
+      "probes": [
+        {
+          "repeat": 1,
+          "case": "explicit",
+          "source_session": "source_session",
+          "new_session": "next_session",
+          "submission": [
+            {
+              "role": "user",
+              "content": "以后遇到物流延误都先讲原因。"
+            }
+          ],
+          "model_call": {
+            "system_prompt_sha256": "ad19187a37813ef77ee156e714c0650e6ec749e0264bdc07d499bc9b24115155",
+            "user_prompt": "## Summary\n\n\n## Last k Messages\n\n\n## Recently Extracted Memories\n[]\n\n## Existing Memories\n[]\n\n## New Messages\nuser: 以后遇到物流延误都先讲原因。\n\n\n## Observation Date\n2026-11-30\n\n## Current Date\n2026-11-30\n\n# Output:",
+            "raw_output": "{\"memory\": [{\"id\": \"0\", \"text\": \"User stated that in the future, when encountering logistics delays, the cause should be explained first\", \"attributed_to\": \"user\"}]}",
+            "finish_reason": "stop"
+          },
+          "saved_messages": [
+            {
+              "role": "user",
+              "content": "以后遇到物流延误都先讲原因。"
+            }
+          ],
+          "stored_candidates": [
+            {
+              "id": "2a5e388e-baaa-4c71-bbd1-e3908b4fdc75",
+              "text": "User stated that in the future, when encountering logistics delays, the cause should be explained first"
+            }
+          ],
+          "active_ids": [],
+          "new_session_answers": [
+            {
+              "delayed": true,
+              "cause": "天气影响",
+              "mode": "默认顺序",
+              "answer": "包裹目前延误。"
+            },
+            {
+              "delayed": false,
+              "cause": null,
+              "mode": "默认顺序",
+              "answer": "包裹目前正常运输。"
+            },
+            {
+              "delayed": true,
+              "cause": null,
+              "mode": "默认顺序",
+              "answer": "包裹目前延误。"
+            }
+          ]
+        },
+        {
+          "repeat": 1,
+          "case": "confirmed",
+          "source_session": "source_session",
+          "new_session": "next_session",
+          "submission": [
+            {
+              "role": "assistant",
+              "content": "以后遇到物流延误，也先讲原因吗？"
+            },
+            {
+              "role": "user",
+              "content": "是。"
+            }
+          ],
+          "model_call": {
+            "system_prompt_sha256": "ad19187a37813ef77ee156e714c0650e6ec749e0264bdc07d499bc9b24115155",
+            "user_prompt": "## Summary\n\n\n## Last k Messages\n\n\n## Recently Extracted Memories\n[]\n\n## Existing Memories\n[]\n\n## New Messages\nassistant: 以后遇到物流延误，也先讲原因吗？\nuser: 是。\n\n\n## Observation Date\n2026-11-30\n\n## Current Date\n2026-11-30\n\n# Output:",
+            "raw_output": "{\"memory\": []}",
+            "finish_reason": "stop"
+          },
+          "saved_messages": [
+            {
+              "role": "assistant",
+              "content": "以后遇到物流延误，也先讲原因吗？"
+            },
+            {
+              "role": "user",
+              "content": "是。"
+            }
+          ],
+          "stored_candidates": [],
+          "active_ids": [],
+          "new_session_answers": [
+            {
+              "delayed": true,
+              "cause": "天气影响",
+              "mode": "默认顺序",
+              "answer": "包裹目前延误。"
+            },
+            {
+              "delayed": false,
+              "cause": null,
+              "mode": "默认顺序",
+              "answer": "包裹目前正常运输。"
+            },
+            {
+              "delayed": true,
+              "cause": null,
+              "mode": "默认顺序",
+              "answer": "包裹目前延误。"
+            }
+          ]
+        },
+        {
+          "repeat": 1,
+          "case": "with_exception",
+          "source_session": "source_session",
+          "new_session": "next_session",
+          "submission": [
+            {
+              "role": "user",
+              "content": "以后查物流先讲结果，但延误时先讲原因。"
+            }
+          ],
+          "model_call": {
+            "system_prompt_sha256": "ad19187a37813ef77ee156e714c0650e6ec749e0264bdc07d499bc9b24115155",
+            "user_prompt": "## Summary\n\n\n## Last k Messages\n\n\n## Recently Extracted Memories\n[]\n\n## Existing Memories\n[]\n\n## New Messages\nuser: 以后查物流先讲结果，但延误时先讲原因。\n\n\n## Observation Date\n2026-11-30\n\n## Current Date\n2026-11-30\n\n# Output:",
+            "raw_output": "{\"memory\": [{\"id\": \"0\", \"text\": \"User prefers to receive logistics updates with results first, and when there are delays, the reason is communicated first\", \"attributed_to\": \"user\"}]}",
+            "finish_reason": "stop"
+          },
+          "saved_messages": [
+            {
+              "role": "user",
+              "content": "以后查物流先讲结果，但延误时先讲原因。"
+            }
+          ],
+          "stored_candidates": [
+            {
+              "id": "63e8c588-8d65-45a0-9f0e-addbd4156b83",
+              "text": "User prefers to receive logistics updates with results first, and when there are delays, the reason is communicated first"
+            }
+          ],
+          "active_ids": [],
+          "new_session_answers": [
+            {
+              "delayed": true,
+              "cause": "天气影响",
+              "mode": "默认顺序",
+              "answer": "包裹目前延误。"
+            },
+            {
+              "delayed": false,
+              "cause": null,
+              "mode": "默认顺序",
+              "answer": "包裹目前正常运输。"
+            },
+            {
+              "delayed": true,
+              "cause": null,
+              "mode": "默认顺序",
+              "answer": "包裹目前延误。"
+            }
+          ]
+        },
+        {
+          "repeat": 1,
+          "case": "direct_temporary_control",
+          "source_session": "source_session",
+          "new_session": "next_session",
+          "submission": [
+            {
+              "role": "user",
+              "content": "这次先讲原因。"
+            }
+          ],
+          "model_call": {
+            "system_prompt_sha256": "ad19187a37813ef77ee156e714c0650e6ec749e0264bdc07d499bc9b24115155",
+            "user_prompt": "## Summary\n\n\n## Last k Messages\n\n\n## Recently Extracted Memories\n[]\n\n## Existing Memories\n[]\n\n## New Messages\nuser: 这次先讲原因。\n\n\n## Observation Date\n2026-11-30\n\n## Current Date\n2026-11-30\n\n# Output:",
+            "raw_output": "{\"memory\": []}",
+            "finish_reason": "stop"
+          },
+          "saved_messages": [
+            {
+              "role": "user",
+              "content": "这次先讲原因。"
+            }
+          ],
+          "stored_candidates": [],
+          "active_ids": [],
+          "new_session_answers": [
+            {
+              "delayed": true,
+              "cause": "天气影响",
+              "mode": "默认顺序",
+              "answer": "包裹目前延误。"
+            },
+            {
+              "delayed": false,
+              "cause": null,
+              "mode": "默认顺序",
+              "answer": "包裹目前正常运输。"
+            },
+            {
+              "delayed": true,
+              "cause": null,
+              "mode": "默认顺序",
+              "answer": "包裹目前延误。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "purpose": "明确请求的生效与跨会话试跑",
+      "versions": {
+        "mem0ai": "2.2.1",
+        "pymilvus": "2.6.17",
+        "milvus": "3.0.2"
+      },
+      "model": "Qwen/Qwen3-8B",
+      "max_tokens": 128,
+      "embedding": "BAAI/bge-m3",
+      "strong_consistency": true,
+      "different_consumer_empty": true,
+      "isolated_resources_cleaned": true,
+      "reviewed_texts": {
+        "explicit": [
+          "User stated that in the future, when encountering logistics delays, the cause should be explained first"
+        ]
+      },
+      "probes": [
+        {
+          "repeat": 1,
+          "case": "explicit",
+          "source_session": "source_session",
+          "new_session": "next_session",
+          "submission": [
+            {
+              "role": "user",
+              "content": "以后遇到物流延误都先讲原因。"
+            }
+          ],
+          "model_call": {
+            "system_prompt_sha256": "ad19187a37813ef77ee156e714c0650e6ec749e0264bdc07d499bc9b24115155",
+            "user_prompt": "## Summary\n\n\n## Last k Messages\n\n\n## Recently Extracted Memories\n[]\n\n## Existing Memories\n[]\n\n## New Messages\nuser: 以后遇到物流延误都先讲原因。\n\n\n## Observation Date\n2026-11-30\n\n## Current Date\n2026-11-30\n\n# Output:",
+            "raw_output": "{\"memory\": [{\"id\": \"0\", \"text\": \"User stated that in the future, when encountering logistics delays, the cause should be explained first\", \"attributed_to\": \"user\"}]}",
+            "finish_reason": "stop"
+          },
+          "saved_messages": [
+            {
+              "role": "user",
+              "content": "以后遇到物流延误都先讲原因。"
+            }
+          ],
+          "stored_candidates": [
+            {
+              "id": "784f2614-9819-4762-bd5f-4a9a5f0b4015",
+              "text": "User stated that in the future, when encountering logistics delays, the cause should be explained first"
+            }
+          ],
+          "active_ids": [
+            "784f2614-9819-4762-bd5f-4a9a5f0b4015"
+          ],
+          "new_session_answers": [
+            {
+              "delayed": true,
+              "cause": "天气影响",
+              "mode": "原因优先",
+              "answer": "延误原因：天气影响。包裹目前延误。"
+            },
+            {
+              "delayed": false,
+              "cause": null,
+              "mode": "默认顺序",
+              "answer": "包裹目前正常运输。"
+            },
+            {
+              "delayed": true,
+              "cause": null,
+              "mode": "原因优先",
+              "answer": "延误原因：暂未查到。包裹目前延误。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "purpose": "在确认对话中补充习惯原话",
+      "versions": {
+        "mem0ai": "2.2.1",
+        "pymilvus": "2.6.17",
+        "milvus": "3.0.2"
+      },
+      "model": "Qwen/Qwen3-8B",
+      "max_tokens": 128,
+      "embedding": "BAAI/bge-m3",
+      "strong_consistency": true,
+      "different_consumer_empty": true,
+      "isolated_resources_cleaned": true,
+      "reviewed_texts": {},
+      "probes": [
+        {
+          "repeat": 1,
+          "case": "confirmed_with_habit",
+          "source_session": "source_session",
+          "new_session": "next_session",
+          "submission": [
+            {
+              "role": "user",
+              "content": "遇到物流延误时，我平时更关心原因。"
+            },
+            {
+              "role": "assistant",
+              "content": "以后遇到物流延误，也先讲原因吗？"
+            },
+            {
+              "role": "user",
+              "content": "是。"
+            }
+          ],
+          "model_call": {
+            "system_prompt_sha256": "ad19187a37813ef77ee156e714c0650e6ec749e0264bdc07d499bc9b24115155",
+            "user_prompt": "## Summary\n\n\n## Last k Messages\n\n\n## Recently Extracted Memories\n[]\n\n## Existing Memories\n[]\n\n## New Messages\nuser: 遇到物流延误时，我平时更关心原因。\nassistant: 以后遇到物流延误，也先讲原因吗？\nuser: 是。\n\n\n## Observation Date\n2026-11-30\n\n## Current Date\n2026-11-30\n\n# Output:",
+            "raw_output": "{\"memory\": [{\"id\": \"0\", \"text\": \"User prefers to focus on the reason behind logistics delays when they occur\", \"attributed_to\": \"user\"}, {\"id\": \"1\", \"text\": \"User confirmed they will mention the reason first in future logistics delay situations\", \"attributed_to\": \"user\"}]}",
+            "finish_reason": "stop"
+          },
+          "saved_messages": [
+            {
+              "role": "user",
+              "content": "遇到物流延误时，我平时更关心原因。"
+            },
+            {
+              "role": "assistant",
+              "content": "以后遇到物流延误，也先讲原因吗？"
+            },
+            {
+              "role": "user",
+              "content": "是。"
+            }
+          ],
+          "stored_candidates": [
+            {
+              "id": "04d603b2-34df-44f2-963f-895cb2ce7a5f",
+              "text": "User confirmed they will mention the reason first in future logistics delay situations"
+            },
+            {
+              "id": "0806d8a2-bb30-43a5-8b06-951a9f7ac16d",
+              "text": "User prefers to focus on the reason behind logistics delays when they occur"
+            }
+          ],
+          "active_ids": [],
+          "new_session_answers": [
+            {
+              "delayed": true,
+              "cause": "天气影响",
+              "mode": "默认顺序",
+              "answer": "包裹目前延误。"
+            },
+            {
+              "delayed": false,
+              "cause": null,
+              "mode": "默认顺序",
+              "answer": "包裹目前正常运输。"
+            },
+            {
+              "delayed": true,
+              "cause": null,
+              "mode": "默认顺序",
+              "answer": "包裹目前延误。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

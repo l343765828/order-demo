@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from contextvars import Context
+from functools import partial
 from typing import cast, overload
 from uuid import uuid4
 
@@ -264,7 +265,7 @@ async def investigate_order(
 # 使用 Host 启动时读取的配置连接 MCP 和模型，执行只读调查并返回观察。
 def execute_order(
     step: InvestigationStep | PolicyStep, trace_id: str, emit: Callable[..., None],
-    *, settings: AppConfig, mode: PolicySearchMode = PolicySearchMode.CONSULTATION,
+    *, settings: AppConfig, mode: PolicySearchMode = PolicySearchMode.CONSULTATION, allow_missing_shipping: bool = False,
 ) -> OrderToolEvent | PolicyToolEvent | None:
 
     # region 定义异步调查所需的 MCP 会话和工具绑定
@@ -300,7 +301,8 @@ def execute_order(
             # endregion
 
             # region 查单步骤绑定只读查单工具并关联订单读取事件
-            bound = await bind_mcp_tool(client, McpToolName.GET_ORDER.value, OrderQueryResult.from_mcp)
+            decoder = partial(OrderQueryResult.from_mcp, allow_missing_shipping=True) if allow_missing_shipping else OrderQueryResult.from_mcp
+            bound = await bind_mcp_tool(client, McpToolName.GET_ORDER.value, decoder)
 
             # 携带追踪和工具事件标识，调用 MCP 查单并返回结构化结果。
             async def fetch(request: GetOrderRequest, event_id: str) -> OrderQueryResult:
