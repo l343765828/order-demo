@@ -13,9 +13,38 @@ from uuid import uuid4
 
 import pymysql
 
-from config import load_config
+from config import DEFAULT_PATH, load_config
+from config.limits import OrderPreferenceLimits, PolicyLimits
 from launch_with_config import application_command
 from utils.mysql import connection_config
+
+
+@contextmanager
+def isolated_order_preferences(payload, namespace):
+    from pymilvus import MilvusClient
+
+    released = json.loads(DEFAULT_PATH.read_text(encoding="utf-8"))
+    for key in ("executors", "embedding", "reranker", "policy"):
+        payload.setdefault(key, released[key])
+    prefix = f"{namespace}_preferences"
+    payload["order_preference_collection_prefix"] = prefix
+    policy = payload["policy"]
+    control = MilvusClient(uri=policy["milvus_uri"], token=policy["milvus_token"],
+                           timeout=PolicyLimits.MILVUS_CONNECT_TIMEOUT_SECONDS)
+    timeout = PolicyLimits.MILVUS_WRITE_TIMEOUT_SECONDS
+    names = [f"{prefix}{suffix}{entity}" for suffix in (OrderPreferenceLimits.CANDIDATE_COLLECTION_SUFFIX,
+             OrderPreferenceLimits.ACTIVE_COLLECTION_SUFFIX) for entity in ("", "_entities")]
+    try:
+        assert not any(control.has_collection(name, timeout=timeout) for name in names)
+        try:
+            yield
+        finally:
+            for name in names:
+                if control.has_collection(name, timeout=timeout):
+                    control.drop_collection(name, timeout=timeout)
+                assert not control.has_collection(name, timeout=timeout)
+    finally:
+        control.close()
 
 @contextmanager
 def isolated_order_database(source, *, allow_write=False, seed=True, initialize=True):

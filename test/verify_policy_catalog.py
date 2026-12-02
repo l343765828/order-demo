@@ -40,7 +40,7 @@ from model.policy.status import PolicyEntryType, PolicySearchMode, PolicySearchS
 from utils.database import create_mysql_engine
 from utils.mcp_client import bind_mcp_tool, open_mcp_client
 from launch_with_config import application_command
-from order_mysql_fixture import isolated_order_database
+from order_mysql_fixture import isolated_order_database, isolated_order_preferences
 from verify_conversation_mysql import assert_transaction_ended
 from verify_order_cli import read_events
 from verify_policy_cli import server
@@ -396,8 +396,9 @@ def main():
             settings['mysql']['database'] = load_config(order_config).mysql.database
             settings['policy'].update(catalog_database=namespace, milvus_collection=namespace)
             root_config = Path(folder) / 'publisher.json'
-            root_config.write_text(json.dumps(settings), encoding='utf-8')
             with ExitStack() as resources:
+                resources.enter_context(isolated_order_preferences(settings, namespace))
+                root_config.write_text(json.dumps(settings), encoding='utf-8')
                 config = load_config(root_config)
                 engine = create_mysql_engine(config.mysql, database=namespace)
                 resources.callback(engine.dispose)

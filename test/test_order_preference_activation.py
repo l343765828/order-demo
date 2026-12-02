@@ -1,5 +1,4 @@
 import json
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -12,11 +11,15 @@ from config import load_config
 from config.limits import OrderPreferenceLimits
 from implementations.refund import host
 from implementations.refund.mem0_order_preferences import Mem0OrderPreferences
-from interfaces.refund.order_preference import OrderPreferencePublicationUnconfirmed
+from implementations.refund.order_preference_tasks import BackgroundOrderPreferenceScheduler
+from implementations.refund.order_preferences import OrderPreferences
+from interfaces.refund.order_preference import OrderPreferencePublicationUnconfirmed, OrderPreferenceStorageError
 from model.orders.presentation import OrderFact
 from model.orders.query import OrderQueryResult
 from model.refund.flow import OrderToolEvent
 from model.refund.order_preference import ActiveOrderPreference
+from utils.managed_executors import ExecutorManager
+from utils.qwen_client import create_qwen_client
 
 
 EXPLICIT = "以后查到订单未发货时，把发货状态放在订单号后第一项。"
@@ -144,12 +147,19 @@ def test_cli_only_publishes_supported_reviewed_candidate_after_reply(
     monkeypatch.setattr(host, "execute_order", investigate)
 
     def turn(session, message):
-        with httpx.Client() as http, ThreadPoolExecutor(max_workers=1) as executor:
-            result = host.run_cli(SimpleNamespace(session=session, message=message, history=False), saver, http,
-                                  settings=load_config(), conversations=SimpleNamespace(
-                                      open=open_session, order_preference_lock=lambda _: nullcontext(True),
-                                  ),
-                                  dispatches=Mock(), order_preferences=preferences, preference_executor=executor)
+        config = load_config()
+        manager = ExecutorManager()
+        pool = manager.start("memory", config.executors["memory"])
+        service = OrderPreferences(preferences, decide, "DEMO-USER-01", serialize=lambda _: nullcontext(True))
+        with httpx.Client() as http:
+            try:
+                result = host.run_cli(SimpleNamespace(session=session, message=message, history=False), saver,
+                                      create_qwen_client(config.qwen, http_client=http), settings=config,
+                                      conversations=SimpleNamespace(open=open_session), dispatches=Mock(),
+                                      preferences=service,
+                                      preference_scheduler=BackgroundOrderPreferenceScheduler(service.activate, pool.submit))
+            finally:
+                manager.close()
         assert result == 0
         return histories[session][-1].content
 
@@ -179,6 +189,12 @@ def test_cli_only_publishes_supported_reviewed_candidate_after_reply(
     assert published == expected_records
     assert turn("new", "查一下 DEMO-1001") == expected_reply
     if source == HABIT:
+        with monkeypatch.context() as fault:
+            recall = Mock(side_effect=OrderPreferenceStorageError("召回失败"))
+            fault.setattr(preferences, "recall", recall)
+            assert turn("new", "查一下 DEMO-1001") == DEFAULT_REPLY
+            recall.assert_called_once()
+        assert turn("new", "查一下 DEMO-1001") == SHIPPING_FIRST
         assert turn("management", "查看我的查单顺序偏好。") == CANDIDATE
         assert turn("management", "删除我的查单顺序偏好。") == "已删除订单状态答复顺序偏好。"
         assert turn("new", "查看我的查单顺序偏好。") == "尚未设置订单状态答复顺序偏好。"

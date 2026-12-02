@@ -32,15 +32,16 @@ _DELETED_TEXT: Final = "订单状态答复顺序偏好已删除"
 _EMPTY_TEXT: Final = "尚无已生效的订单状态答复顺序偏好"
 
 
-# 为配置启用的 CLI 组装候选与生效 Mem0 客户端，历史 SQLite 随进程释放。
+# 为订单助手组装候选与生效 Mem0 客户端，历史 SQLite 随进程释放。
 @contextmanager
 def open_order_preference_store(settings: AppConfig) -> Iterator["Mem0OrderPreferences"]:
 
     # region 取得已校验的实际 Mem0 配置并创建两个独立集合的连接
     prefix, vector, embedding = settings.order_preference_collection_prefix, settings.policy, settings.embedding
     assert prefix is not None and vector is not None and embedding is not None
-    with TemporaryDirectory() as folder, ExitStack() as resources:
+    with ExitStack() as resources:
         try:
+            folder = resources.enter_context(TemporaryDirectory())
             clients = [resources.enter_context(open_mem0_client(
                 vector=vector, embedding=embedding, qwen=settings.qwen,
                 dimensions=OrderPreferenceLimits.EMBEDDING_DIMENSIONS, collection=f"{prefix}{suffix}",
@@ -50,7 +51,7 @@ def open_order_preference_store(settings: AppConfig) -> Iterator["Mem0OrderPrefe
                               OrderPreferenceLimits.ACTIVE_COLLECTION_SUFFIX)]
         except Exception:
 
-            # region 存储客户无法组装时允许 CLI 继续使用普通查单入口
+            # region 存储客户端无法组装时将启动故障交给 CLI
             raise OrderPreferenceStorageError("订单偏好存储不可用") from None
             # endregion
 

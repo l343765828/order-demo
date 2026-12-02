@@ -1,6 +1,8 @@
 import json
 import sys
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -18,6 +20,8 @@ def settings():
         "policy": {"milvus_uri": "http://db:19530", "milvus_token": "fixture-token"},
         "embedding": {"url": "http://embed.test:9000/custom/encode", "model": " encode-test ", "timeout": 7},
         "reranker": {"url": "https://rank.test:8443/custom/rank", "model": " rank-test ", "timeout": 13},
+        "order_preference_collection_prefix": "isolated_order_preferences",
+        "executors": {"memory": {"max_workers": 1, "queue_capacity": 1}},
     }
 
 
@@ -46,14 +50,16 @@ def test_loads_complete_model_config(settings, config_file, monkeypatch):
 
 
 def test_shipped_config_includes_all_three_models():
-    config = load_config(DEFAULT_PATH)
+    config = load_config(DEFAULT_PATH, require_order_preferences=True)
     assert config.policy is not None
     assert config.embedding is not None
     assert config.reranker is not None
+    assert config.order_preference_collection_prefix == "order_demo_order_response_v1"
+    assert config.executors["memory"].max_workers == 1
 
 
-def test_loads_order_only_config(settings, config_file):
-    for section in ("policy", "embedding", "reranker"):
+def test_loads_config_for_commands_without_dialogue(settings, config_file):
+    for section in ("policy", "embedding", "reranker", "order_preference_collection_prefix"):
         settings.pop(section)
     config = load_config(config_file(settings))
     assert config.mysql.host == "db"
@@ -61,10 +67,173 @@ def test_loads_order_only_config(settings, config_file):
     assert config.policy is config.embedding is config.reranker is None
 
 
+@pytest.mark.parametrize("prefix", [None, "", " ", False, True, 123, "1demo", "demo-preference", "偏好", "a" * 97])
+def test_invalid_preference_collection_prefix_reports_the_field(settings, config_file, prefix):
+    settings["order_preference_collection_prefix"] = prefix
+    with pytest.raises(ValueError, match="order_preference_collection_prefix"):
+        load_config(config_file(settings))
+
+
+@pytest.mark.parametrize("uri", ["http://", "db", "http://db:65536"])
+def test_dialogue_config_rejects_invalid_milvus_address(settings, config_file, uri):
+    settings["policy"]["milvus_uri"] = uri
+    with pytest.raises(ValueError, match=r"policy\.milvus_uri"):
+        load_config(config_file(settings), require_order_preferences=True)
+
+
+@pytest.mark.parametrize("args", [[], ["--message", "查一下 DEMO-1001"]])
+@pytest.mark.parametrize("field", ["policy", "policy.milvus_uri", "policy.milvus_token", "embedding",
+                                  "embedding.model", "order_preference_collection_prefix", "executors.memory"])
+def test_dialogue_cli_reports_missing_config_before_mysql(settings, config_file, monkeypatch, capsys, args, field):
+    import cli
+
+    section, _, key = field.partition(".")
+    if key:
+        del settings[section][key]
+    else:
+        del settings[section]
+    path = config_file(settings)
+    monkeypatch.setattr(sys, "argv", ["cli.py", *args])
+    monkeypatch.setattr(cli, "load_config", lambda **kwargs: load_config(path, **kwargs))
+    mysql = Mock(side_effect=AssertionError("不应尝试连接 MySQL"))
+    monkeypatch.setattr(cli, "open_mysql_checkpointer", mysql)
+
+    assert cli.main() != 0
+    result = capsys.readouterr()
+    assert field in result.err
+    assert not result.out
+    mysql.assert_not_called()
+
+
+@pytest.mark.parametrize("args", [[], ["--message", "查一下 DEMO-1001"]])
+def test_dialogue_cli_reports_mem0_startup_failure_before_receiving_messages(
+    settings, config_file, monkeypatch, capsys, args,
+):
+    import cli
+    from implementations.refund import mem0_order_preferences
+
+    path = config_file(settings)
+    monkeypatch.setattr(sys, "argv", ["cli.py", *args])
+    monkeypatch.setattr(cli, "load_config", lambda **kwargs: load_config(path, **kwargs))
+    monkeypatch.setattr(cli, "open_mysql_checkpointer", lambda *_args, **_kwargs: nullcontext())
+    engine = Mock()
+    monkeypatch.setattr(cli, "create_mysql_engine", lambda _: engine)
+    open_mem0 = Mock(side_effect=ConnectionError("fixture error"))
+    monkeypatch.setattr(mem0_order_preferences, "open_mem0_client", open_mem0)
+    run = Mock(return_value=0)
+    monkeypatch.setattr(cli, "run_cli", run)
+
+    assert cli.main() != 0
+    result = capsys.readouterr()
+    assert "Mem0 初始化失败" in result.err
+    assert not result.out
+    run.assert_not_called()
+    open_mem0.assert_called_once()
+    engine.dispose.assert_called_once()
+
+
 def test_rejects_removed_qwen_api_key(settings, config_file):
     settings["qwen"]["api_key"] = "legacy-test-value"
     with pytest.raises(ValueError, match="无法加载配置"):
         load_config(config_file(settings))
+
+
+@pytest.mark.parametrize("args", [[], ["--message", "查一下 DEMO-1001"]])
+def test_dialogue_cli_releases_dependencies_if_memory_pool_cannot_start(
+    settings, config_file, monkeypatch, capsys, args,
+):
+    import cli
+    from utils import managed_executors
+
+    path = config_file(settings)
+    monkeypatch.setattr(sys, "argv", ["cli.py", *args])
+    monkeypatch.setattr(cli, "load_config", lambda **kwargs: load_config(path, **kwargs))
+    closed = []
+
+    @contextmanager
+    def resource(name):
+        try:
+            yield Mock()
+        finally:
+            closed.append(name)
+
+    engine = Mock()
+    engine.dispose.side_effect = lambda: closed.append("engine")
+    monkeypatch.setattr(cli, "open_mysql_checkpointer", lambda *_args, **_kwargs: resource("checkpoint"))
+    monkeypatch.setattr(cli, "open_order_preference_store", lambda _: resource("mem0"))
+    monkeypatch.setattr(cli, "create_mysql_engine", lambda _: engine)
+    monkeypatch.setattr(managed_executors, "ThreadPoolExecutor", Mock(side_effect=RuntimeError("fixture")))
+    run = Mock(return_value=0)
+    monkeypatch.setattr(cli, "run_cli", run)
+
+    assert cli.main() != 0
+    result = capsys.readouterr()
+    assert "无法启动线程池 memory" in result.err
+    assert not result.out
+    run.assert_not_called()
+    assert closed == ["mem0", "engine", "checkpoint"]
+
+
+@pytest.mark.parametrize("args", [[], ["--message", "查一下 DEMO-1001"]])
+@pytest.mark.parametrize(("path", "value"), [
+    ("executors", None), ("executors.memory", False),
+    ("executors.memory.max_workers", None), ("executors.memory.max_workers", True),
+    ("executors.memory.max_workers", 0), ("executors.memory.max_workers", "1"),
+    ("executors.memory.queue_capacity", None), ("executors.memory.queue_capacity", -1),
+    ("executors.memory.queue_capacity", 1.0), ("executors.memory.unexpected", "private-value"),
+    ("embedding.timeout", "7"),
+])
+def test_invalid_dialogue_config_reports_field_before_mysql(settings, config_file, monkeypatch, capsys, args, path, value):
+    import cli
+
+    *parents, field = path.split(".")
+    section = settings
+    for parent in parents:
+        section = section[parent]
+    if value is None and parents:
+        del section[field]
+    else:
+        section[field] = value
+    file = config_file(settings)
+    monkeypatch.setattr(sys, "argv", ["cli.py", *args])
+    monkeypatch.setattr(cli, "load_config", lambda **kwargs: load_config(file, **kwargs))
+    mysql = Mock(side_effect=AssertionError("不应尝试连接 MySQL"))
+    monkeypatch.setattr(cli, "open_mysql_checkpointer", mysql)
+
+    assert cli.main() != 0
+    assert path in (diagnostic := capsys.readouterr().err)
+    assert "private-value" not in diagnostic
+    mysql.assert_not_called()
+
+
+@pytest.mark.parametrize("args", [["--init-checkpoints"], ["--history", "--session", "existing"]])
+def test_maintenance_modes_without_memory_config_do_not_open_the_pool(settings, config_file, monkeypatch, args):
+    import cli
+
+    del settings["executors"]
+    del settings["order_preference_collection_prefix"]
+    file = config_file(settings)
+    monkeypatch.setattr(sys, "argv", ["cli.py", *args])
+    monkeypatch.setattr(cli, "load_config", lambda **kwargs: load_config(file, **kwargs))
+    saver = Mock()
+    monkeypatch.setattr(cli, "open_mysql_checkpointer", lambda *_args, **_kwargs: nullcontext(saver))
+    monkeypatch.setattr(cli, "create_mysql_engine", lambda _: Mock())
+    pool = Mock(side_effect=AssertionError("维护命令不应启动池"))
+    mem0 = Mock(side_effect=AssertionError("维护命令不应打开 Mem0"))
+    run = Mock(return_value=0)
+    monkeypatch.setattr(cli, "ExecutorManager", pool)
+    monkeypatch.setattr(cli, "open_order_preference_store", mem0)
+    monkeypatch.setattr(cli, "run_cli", run)
+
+    assert cli.main() == 0
+    pool.assert_not_called()
+    mem0.assert_not_called()
+    if "--init-checkpoints" in args:
+        saver.setup.assert_called_once()
+        run.assert_not_called()
+    else:
+        assert run.call_args.kwargs["preferences"] is None
+        assert run.call_args.kwargs["preference_scheduler"] is None
 
 
 @pytest.mark.parametrize("section", ["embedding", "reranker"])

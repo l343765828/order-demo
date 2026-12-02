@@ -8,6 +8,7 @@ from pydantic import AliasPath, BeforeValidator, ConfigDict, Field
 from config.limits import OrderPreferenceLimits
 from model.base import StrictModel
 from model.orders.presentation import OrderFact
+from model.refund.flow import ExchangeMessage
 from model.refund.submission import RefundIdentifier
 
 FactValue = Annotated[OrderFact, BeforeValidator(OrderFact)]
@@ -23,13 +24,43 @@ class OrderPreferenceState(StrEnum):
 # 记录订单偏好隔离路径的实际进度。
 class OrderPreferenceEvent(StrEnum):
     SUBMITTED = "order_preference_submitted"  # 已将当轮授权交给后台提取。
+    TASK_REJECTED = "order_preference_task_rejected"  # 已登记的授权无法安排后台提取。
+    EXTRACTION_EMPTY = "order_preference_extraction_empty"  # 原生提取未返回候选，保留当前值。
     SCOPE_CHECKED = "order_preference_scope_checked"  # 已从单一文本实际判定适用的业务范围。
     REVIEWED = "order_preference_reviewed"  # 模型已对候选偏好完成语义核对。
+    REVIEW_REJECTED = "order_preference_review_rejected"  # 未找到通过语义核对的候选偏好。
     ACTIVATED = "order_preference_activated"  # 已生效偏好收到持久化成功回执。
     PUBLICATION_UNCONFIRMED = "order_preference_publication_unconfirmed"  # 无法确认权威存储是否提交生效。
     RECALLED = "order_preference_recalled"  # 搜索返回本消费者已生效的记录。
     FAILED = "order_preference_failed"  # 外部依赖或结构化输出无法完成本阶段。
-    STORE_UNAVAILABLE = "order_preference_store_unavailable"  # 启动阶段无法打开偏好存储，查单采用默认顺序。
+    STORE_UNAVAILABLE = "order_preference_store_unavailable"  # 启动阶段无法打开偏好存储，对话退出。
+
+
+# 区分后台任务失败时正在执行的业务阶段。
+class OrderPreferenceTaskStage(StrEnum):
+    EXTRACTION = "extraction"  # 从本轮可信授权提取候选。
+    REVIEW = "review"  # 核对候选的场景、例外和展示位置。
+    PUBLICATION = "publication"  # 核对授权顺序并写入当前生效记录。
+
+
+# 描述答复完成后交给后台的独立授权快照。
+class OrderPreferenceExtraction(StrictModel):
+    model_config = ConfigDict(frozen=True)
+
+    # 会话经过归属核验后确定的消费者标识。
+    consumer_id: str
+    # 已保存授权和本轮答复的会话编号。
+    session_id: str
+    # 本轮固定追踪标识，也用来关联执行器日志。
+    trace_id: str
+    # 最近一次成功登记的授权顺序。
+    revision: str
+    # 独立复制的相关用户原话或同会话确认问答。
+    messages: tuple[ExchangeMessage, ...]
+    # 当前用户消息原文，供后台核对授权语境。
+    current_original: str
+    # 为真时表示本轮已经核验独立请求的适用范围。
+    scope_checked: bool
 
 
 # 区分消费者习惯需要澄清还是已经可以提出具体确认。

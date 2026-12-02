@@ -3,7 +3,7 @@
 import argparse
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 from importlib.metadata import version
 import json
@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from config import load_config, use_config
 from config.demo import CONSUMER_ID, DemoPolicy
+from order_mysql_fixture import isolated_order_preferences
 from implementations.policy.backend import PolicyBackend
 from implementations.policy.catalog import MySQLPolicyCatalog
 from implementations.policy.source import SOURCE_PATH, parse_policy, read_policy_document
@@ -1042,7 +1043,7 @@ def main():
     namespace = 'order_demo_r07_' + uuid4().hex[:12]
     mysql_options = connection_config()
     utc_sql = mysql_options.pop('init_command')
-    with tempfile.TemporaryDirectory(prefix='issue07-test-') as folder, pymysql.connect(
+    with ExitStack() as resources, tempfile.TemporaryDirectory(prefix='issue07-test-') as folder, pymysql.connect(
         autocommit=True, **mysql_options,
     ) as db, db.cursor() as cursor, args.evidence.open('w', encoding='utf-8') as evidence:
         def record(result):
@@ -1066,13 +1067,17 @@ def main():
             sock.bind(('127.0.0.1', 0))
             port = sock.getsockname()[1]
         settings['mysql']['database'] = namespace
-        if business_only:
-            settings.pop('policy', None)
-        else:
+        if not business_only:
             settings['policy'].update(catalog_database=namespace, milvus_collection=namespace)
         settings['mcp'] = {'url': f'http://127.0.0.1:{port}/mcp', 'port': port,
                            'read_token': secrets.token_urlsafe(40), 'write_token': secrets.token_urlsafe(40)}
         settings['refund_policy_events_dir'] = str(events)
+        server_config = config
+        if business_only:
+            payload = {key: value for key, value in settings.items() if key != 'policy'}
+            server_config = path / 'mcp.json'
+            server_config.write_text(json.dumps(payload), encoding='utf-8')
+        resources.enter_context(isolated_order_preferences(settings, namespace))
         config.write_text(json.dumps(settings), encoding='utf-8')
         isolated_settings = load_config(config)
         backend = None if business_only else PolicyBackend(isolated_settings)
@@ -1120,7 +1125,7 @@ def main():
                                     'rf_013': next(e.text for e in document.entries if e.clause_id == 'RF-013')})
                     finally:
                         engine.dispose()
-            with mcp_process(config, port) as log:
+            with mcp_process(server_config, port) as log:
                 if args.group == EXPLICIT_POLICY_GROUP:
                     check_explicit_policy(config, cursor, log, record, policy_version, smoke=args.smoke)
                 if args.group == POLICY_CONDITIONS_GROUP:

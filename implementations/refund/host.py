@@ -1,10 +1,7 @@
 """接续退款会话、执行当前轮调查并保存原文。"""
 
-from concurrent.futures import Executor
 from functools import partial
 from uuid import uuid4
-
-import httpx
 
 from config import AppConfig
 from config.demo import CONSUMER_ID
@@ -14,30 +11,30 @@ from implementations.refund.decision import QwenDecider
 from implementations.refund.execution import RefundExecution
 from implementations.refund.investigation import execute_order
 from implementations.refund.order_preferences import OrderPreferences, continued_order_preference_habit
-from interfaces.refund.order_preference import OrderPreferenceStore
+from interfaces.refund.order_preference import OrderPreferenceScheduler
 from interfaces.refund.storage import RefundDispatchService
 from model.policy.status import PolicySearchMode
 from model.refund.flow import ExchangeMessage, InvestigationStep, OrderToolEvent, OrderTurn, PolicyStep, PolicyToolEvent
-from model.refund.order_preference import OrderPreferenceFollowUpStage
+from model.refund.order_preference import OrderPreferenceExtraction, OrderPreferenceFollowUpStage
 from model.refund.submission import RefundTurnSource
 from model.refund.status import ConversationRole
 from utils.events import log_event
-from utils.qwen_client import create_qwen_client
+from utils.qwen_client import QwenChatOpenAI
 from workflows.refund import build_graph, load_refund_state, run_refund_turn
 
 
 # 按启动配置载入或创建消费者会话，处理消息并保存原文与检查点。
 def run_cli(
-    args, saver, http: httpx.Client, *,
+    args, saver, model: QwenChatOpenAI, *,
     settings: AppConfig, conversations: MySQLConversationService,
     dispatches: RefundDispatchService,
-    order_preferences: OrderPreferenceStore | None = None,
-    preference_executor: Executor | None = None,
+    consumer_id: str = CONSUMER_ID,
+    preferences: OrderPreferences | None = None,
+    preference_scheduler: OrderPreferenceScheduler | None = None,
 ) -> int:
 
-    # region 创建模型客户端并确定会话编号
-    model = create_qwen_client(settings.qwen, http_client=http)
-    session_id = args.session or conversations.create(CONSUMER_ID)
+    # region 确定会话编号并初始化追踪标识
+    session_id = args.session or conversations.create(consumer_id)
     trace_id: str | None = None
     live_trace: str | None = None
     # endregion
@@ -82,15 +79,13 @@ def run_cli(
         # endregion
 
     decide = QwenDecider(model, emit)
-    preferences = (OrderPreferences(order_preferences, decide, CONSUMER_ID, serialize=conversations.order_preference_lock)
-                   if order_preferences is not None else None)
     graph = build_graph(decide, investigate, emit, saver, search=search,
                         refund=RefundExecution(dispatches, settings, emit), is_live=is_live,
                         investigate_status=investigate_status if preferences is not None else None)
     # endregion
 
     # region 校验会话归属，恢复历史和检查点并显示会话编号
-    with conversations.open(session_id, CONSUMER_ID) as conversation:
+    with conversations.open(session_id, consumer_id) as conversation:
         session_id = conversation.session_id
         restored, pending_nodes = load_refund_state(graph, session_id)
         trace_id = restored.trace_id if restored else None
@@ -120,13 +115,13 @@ def run_cli(
         if message.strip():
 
             # region 核对归属并在会话锁内保存原文、处理请求和记录答复
-            with conversations.open(session_id, CONSUMER_ID) as conversation:
+            with conversations.open(session_id, consumer_id) as conversation:
                 trace_id = str(uuid4())
                 sequence = conversation.append(ExchangeMessage(role=ConversationRole.USER, content=message))
 
                 # region 在会话锁内识别当前顺序要求并验证紧邻待办
                 turn = OrderTurn(history=conversation.history(), trace_id=trace_id, refund_source=RefundTurnSource(
-                    consumer_id=CONSUMER_ID, session_id=session_id, source_message_sequence=sequence,
+                    consumer_id=consumer_id, session_id=session_id, source_message_sequence=sequence,
                 ))
                 previous = None
                 preference_intent = None
@@ -378,8 +373,8 @@ def run_cli(
             if (
                 # 隔离接入配置了偏好存储。
                 preferences is not None
-                # 调用方管理后台执行和结束时的资源回收。
-                and preference_executor is not None
+                # 当前入口已组装安排偏好提取的业务接口。
+                and preference_scheduler is not None
                 # 本轮原话确有可信长期授权。
                 and authorized
                 # 授权绑定在已确认的消费者消息序号和时间上。
@@ -388,9 +383,12 @@ def run_cli(
                 trace_event = partial(log_event, session_id=session_id, trace_id=trace_id)
                 if preferences.reserve(revision, trace_event):
 
-                    # region 将登记成功的授权异步提取，避免队列中的任务阻挡后来的授权
-                    preference_executor.submit(preferences.activate, authorized, message, trace_event,
-                                               revision=revision, scope_checked=scope_checked)
+                    # region 将登记成功的本轮授权快照交给偏好提取接口
+                    preference_scheduler.schedule(OrderPreferenceExtraction(
+                        consumer_id=consumer_id, session_id=session_id, trace_id=trace_id, revision=revision,
+                        messages=tuple(item.model_copy() for item in authorized),
+                        current_original=message, scope_checked=scope_checked,
+                    ))
                     # endregion
             # endregion
 

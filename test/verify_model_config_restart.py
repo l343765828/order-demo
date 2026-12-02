@@ -1,7 +1,7 @@
 """在隔离库和真实 Qwen 上核对 Host 启动配置及重启生效。"""
 
 import argparse
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -12,7 +12,7 @@ import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from config import load_config
-from order_mysql_fixture import isolated_order_database, order_mcp_process
+from order_mysql_fixture import isolated_order_database, isolated_order_preferences, order_mcp_process
 from verify_policy_catalog import host
 
 
@@ -59,9 +59,13 @@ def main():
         isolated_order_database(args.config) as (path, _),
         qwen_proxy(settings, 'before') as (before, before_calls),
         qwen_proxy(settings, 'after') as (after, after_calls),
+        ExitStack() as resources,
     ):
-        data = json.loads(path.read_text(encoding='utf-8'))
-        assert set(data) == {'mysql', 'mcp', 'qwen'}
+        data = json.loads(args.config.read_text(encoding='utf-8-sig'))
+        data.update(json.loads(path.read_text(encoding='utf-8')))
+        namespace = data['mysql']['database']
+        resources.enter_context(isolated_order_preferences(data, namespace))
+        data['policy'].update(catalog_database=namespace, milvus_collection=namespace)
         data['qwen']['base_url'] = before
         path.write_text(json.dumps(data), encoding='utf-8')
         with order_mcp_process(path), host(path) as (old_pid, turn, _):
@@ -78,7 +82,7 @@ def main():
             assert any('get_order' in tools for _, _, _, _, tools in calls)
             assert all((model, tokens, auth) == (settings.model, settings.max_completion_tokens, False)
                        for model, tokens, auth, _, _ in calls)
-        print(f'通过：精简配置查单，Host PID {old_pid} 重用旧地址（{before_count} 请求），'
+        print(f'通过：隔离配置查单，Host PID {old_pid} 重用旧地址（{before_count} 请求），'
               f'重启 PID {new_pid} 使用新地址（{len(after_calls)} 请求），均覆盖主模型与调查子 Agent。', flush=True)
 
 

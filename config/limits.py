@@ -4,13 +4,18 @@ from enum import StrEnum
 from typing import Final
 
 
+# 组装层显式启用的命名池。
+class ExecutorPool(StrEnum):
+    # 处理答复完成后的查单长期偏好提取。
+    MEMORY = "memory"
+
+
 # 限制订单偏好模型调用和召回所需的规模。
 class OrderPreferenceLimits:
     CONTEXT_MESSAGES: Final = 6  # 语义识别保留的最近消息条数。
     MAX_SOURCE_CHARS: Final = 1600  # 可以持久化的相关原话总字符数。
     SEARCH_RESULTS: Final = 3  # 每次语义召回返回的最大记录数。
     EMBEDDING_DIMENSIONS: Final = 1024  # 项目当前偏好向量所需的向量维数。
-    BACKGROUND_WORKERS: Final = 1  # 单个 CLI 实例顺序处理的偏好任务数。
     ACTIVATION_METADATA: Final = "preference_state"  # Mem0 记录的发布状态字段。
     REVISION_METADATA: Final = "preference_revision"  # Mem0 记录的授权顺序，取自已持久化的消费者消息。
     LATEST_AUTHORIZATION_METADATA: Final = "preference_latest_authorization"  # 最近受理的设置授权或删除操作。
@@ -19,6 +24,7 @@ class OrderPreferenceLimits:
     CANDIDATE_COLLECTION_SUFFIX: Final = "_candidates"  # 尚未通过应用核对的独立集合。
     ACTIVE_COLLECTION_SUFFIX: Final = "_active"  # 存放当前生效值与删除顺序的独立集合。
     STRONG_CONSISTENCY: Final = "Strong"  # Mem0 读回始终取最新可见的权威记录。
+    TIMED_MILVUS_PROVIDER: Final = "order_demo_timed_milvus"  # Mem0 SDK 的项目专用向量适配器标识。
 
 
 # 统一退款业务流程和请求契约使用的长度上限，按字符计数。

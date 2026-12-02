@@ -1,0 +1,487 @@
+{
+  "model": "Qwen/Qwen3-14B",
+  "embedding": "BAAI/bge-m3",
+  "workers": 1,
+  "runs": [
+    {
+      "queue_capacity": 0,
+      "dialogue": 1,
+      "messages": [
+        "查一下 DEMO-1001",
+        "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+        "以后遇到尚未发货的订单，先在订单编号后告诉我发货状态。",
+        "下次和以后查到订单还没发货时，都紧接订单号展示发货状态。",
+        "查看我的查单顺序偏好。"
+      ],
+      "turn_seconds": [
+        21.854,
+        1.363,
+        2.822,
+        2.921,
+        6.806
+      ],
+      "exit_seconds": 0.463,
+      "accepted": 1,
+      "rejected": 2,
+      "activated": 0,
+      "events": [
+        {
+          "event": "executor_submission",
+          "pid": 191656,
+          "pool": "memory",
+          "task_id": "5a4268a6-eeff-4673-9581-3e9cf9d8d100",
+          "session_id": "0b2cd69d-885e-4f96-a882-d3bbc1b326c7",
+          "result": "accepted",
+          "error_type": null
+        },
+        {
+          "event": "executor_task_started",
+          "pid": 191656,
+          "pool": "memory",
+          "task_id": "5a4268a6-eeff-4673-9581-3e9cf9d8d100",
+          "session_id": "0b2cd69d-885e-4f96-a882-d3bbc1b326c7",
+          "queue_seconds": 0.00046660006046295166
+        },
+        {
+          "event": "executor_submission",
+          "pid": 191656,
+          "pool": "memory",
+          "task_id": "3419697a-cae6-488e-a9d7-9b4741e0ca70",
+          "session_id": "0b2cd69d-885e-4f96-a882-d3bbc1b326c7",
+          "result": "full",
+          "error_type": null
+        },
+        {
+          "event": "executor_submission",
+          "pid": 191656,
+          "pool": "memory",
+          "task_id": "32ab121c-148d-401a-903c-1aee68cfde94",
+          "session_id": "0b2cd69d-885e-4f96-a882-d3bbc1b326c7",
+          "result": "full",
+          "error_type": null
+        },
+        {
+          "event": "executor_task_finished",
+          "pid": 191656,
+          "pool": "memory",
+          "task_id": "5a4268a6-eeff-4673-9581-3e9cf9d8d100",
+          "session_id": "0b2cd69d-885e-4f96-a882-d3bbc1b326c7",
+          "execution_seconds": 6.314604599960148,
+          "error_type": null
+        }
+      ]
+    },
+    {
+      "queue_capacity": 0,
+      "dialogue": 2,
+      "messages": [
+        "查询 DEMO-1001 的状态。",
+        "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+        "帮我查一下 DEMO-1004。",
+        "之后每次查到未发货的订单，都先在订单号后显示发货状态。"
+      ],
+      "turn_seconds": [
+        22.394,
+        1.359,
+        18.224,
+        1.649
+      ],
+      "exit_seconds": 7.414,
+      "accepted": 2,
+      "rejected": 0,
+      "activated": 2,
+      "events": [
+        {
+          "event": "executor_submission",
+          "pid": 173896,
+          "pool": "memory",
+          "task_id": "d7f0fe79-b0e3-409f-96d4-8b50b0e9bac1",
+          "session_id": "b7d8b459-567d-4518-be77-062da589d31e",
+          "result": "accepted",
+          "error_type": null
+        },
+        {
+          "event": "executor_task_started",
+          "pid": 173896,
+          "pool": "memory",
+          "task_id": "d7f0fe79-b0e3-409f-96d4-8b50b0e9bac1",
+          "session_id": "b7d8b459-567d-4518-be77-062da589d31e",
+          "queue_seconds": 0.0006083003245294094
+        },
+        {
+          "event": "executor_task_finished",
+          "pid": 173896,
+          "pool": "memory",
+          "task_id": "d7f0fe79-b0e3-409f-96d4-8b50b0e9bac1",
+          "session_id": "b7d8b459-567d-4518-be77-062da589d31e",
+          "execution_seconds": 7.4209022000432014,
+          "error_type": null
+        },
+        {
+          "event": "executor_submission",
+          "pid": 173896,
+          "pool": "memory",
+          "task_id": "d2474961-5b19-42de-89fa-2708a09128d1",
+          "session_id": "b7d8b459-567d-4518-be77-062da589d31e",
+          "result": "accepted",
+          "error_type": null
+        },
+        {
+          "event": "executor_task_started",
+          "pid": 173896,
+          "pool": "memory",
+          "task_id": "d2474961-5b19-42de-89fa-2708a09128d1",
+          "session_id": "b7d8b459-567d-4518-be77-062da589d31e",
+          "queue_seconds": 7.21001997590065e-05
+        },
+        {
+          "event": "executor_task_finished",
+          "pid": 173896,
+          "pool": "memory",
+          "task_id": "d2474961-5b19-42de-89fa-2708a09128d1",
+          "session_id": "b7d8b459-567d-4518-be77-062da589d31e",
+          "execution_seconds": 6.206028799992055,
+          "error_type": null
+        }
+      ]
+    },
+    {
+      "queue_capacity": 1,
+      "dialogue": 1,
+      "messages": [
+        "查一下 DEMO-1001",
+        "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+        "以后遇到尚未发货的订单，先在订单编号后告诉我发货状态。",
+        "下次和以后查到订单还没发货时，都紧接订单号展示发货状态。",
+        "查看我的查单顺序偏好。"
+      ],
+      "turn_seconds": [
+        22.641,
+        1.369,
+        2.82,
+        2.858,
+        8.145
+      ],
+      "exit_seconds": 0.466,
+      "accepted": 2,
+      "rejected": 1,
+      "activated": 0,
+      "events": [
+        {
+          "event": "executor_submission",
+          "pid": 77796,
+          "pool": "memory",
+          "task_id": "c6ec46ea-a9ae-4ca7-8997-38f41dbde883",
+          "session_id": "0651cb99-4a18-4bbb-bb25-4bdf2c300879",
+          "result": "accepted",
+          "error_type": null
+        },
+        {
+          "event": "executor_task_started",
+          "pid": 77796,
+          "pool": "memory",
+          "task_id": "c6ec46ea-a9ae-4ca7-8997-38f41dbde883",
+          "session_id": "0651cb99-4a18-4bbb-bb25-4bdf2c300879",
+          "queue_seconds": 0.0005435002967715263
+        },
+        {
+          "event": "executor_submission",
+          "pid": 77796,
+          "pool": "memory",
+          "task_id": "cda07a05-3026-4991-808e-e3b69fa0fd62",
+          "session_id": "0651cb99-4a18-4bbb-bb25-4bdf2c300879",
+          "result": "accepted",
+          "error_type": null
+        },
+        {
+          "event": "executor_submission",
+          "pid": 77796,
+          "pool": "memory",
+          "task_id": "777457e8-1e2e-4de6-8dfa-b1f9f6259c16",
+          "session_id": "0651cb99-4a18-4bbb-bb25-4bdf2c300879",
+          "result": "full",
+          "error_type": null
+        },
+        {
+          "event": "executor_task_finished",
+          "pid": 77796,
+          "pool": "memory",
+          "task_id": "c6ec46ea-a9ae-4ca7-8997-38f41dbde883",
+          "session_id": "0651cb99-4a18-4bbb-bb25-4bdf2c300879",
+          "execution_seconds": 6.40686079999432,
+          "error_type": null
+        },
+        {
+          "event": "executor_task_started",
+          "pid": 77796,
+          "pool": "memory",
+          "task_id": "cda07a05-3026-4991-808e-e3b69fa0fd62",
+          "session_id": "0651cb99-4a18-4bbb-bb25-4bdf2c300879",
+          "queue_seconds": 4.145765800029039
+        },
+        {
+          "event": "executor_task_finished",
+          "pid": 77796,
+          "pool": "memory",
+          "task_id": "cda07a05-3026-4991-808e-e3b69fa0fd62",
+          "session_id": "0651cb99-4a18-4bbb-bb25-4bdf2c300879",
+          "execution_seconds": 5.792682699859142,
+          "error_type": null
+        }
+      ]
+    },
+    {
+      "queue_capacity": 1,
+      "dialogue": 2,
+      "messages": [
+        "查询 DEMO-1001 的状态。",
+        "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+        "帮我查一下 DEMO-1004。",
+        "之后每次查到未发货的订单，都先在订单号后显示发货状态。"
+      ],
+      "turn_seconds": [
+        22.022,
+        1.367,
+        18.386,
+        1.644
+      ],
+      "exit_seconds": 7.199,
+      "accepted": 2,
+      "rejected": 0,
+      "activated": 2,
+      "events": [
+        {
+          "event": "executor_submission",
+          "pid": 197308,
+          "pool": "memory",
+          "task_id": "681c9d57-77fa-4882-ad25-7785ed46f858",
+          "session_id": "c8391a15-104c-4626-b7a2-d2de3ef4476c",
+          "result": "accepted",
+          "error_type": null
+        },
+        {
+          "event": "executor_task_started",
+          "pid": 197308,
+          "pool": "memory",
+          "task_id": "681c9d57-77fa-4882-ad25-7785ed46f858",
+          "session_id": "c8391a15-104c-4626-b7a2-d2de3ef4476c",
+          "queue_seconds": 0.00038870004937052727
+        },
+        {
+          "event": "executor_task_finished",
+          "pid": 197308,
+          "pool": "memory",
+          "task_id": "681c9d57-77fa-4882-ad25-7785ed46f858",
+          "session_id": "c8391a15-104c-4626-b7a2-d2de3ef4476c",
+          "execution_seconds": 7.208536799997091,
+          "error_type": null
+        },
+        {
+          "event": "executor_submission",
+          "pid": 197308,
+          "pool": "memory",
+          "task_id": "a2a248f8-484c-4046-b044-fbf4a52d51d7",
+          "session_id": "c8391a15-104c-4626-b7a2-d2de3ef4476c",
+          "result": "accepted",
+          "error_type": null
+        },
+        {
+          "event": "executor_task_started",
+          "pid": 197308,
+          "pool": "memory",
+          "task_id": "a2a248f8-484c-4046-b044-fbf4a52d51d7",
+          "session_id": "c8391a15-104c-4626-b7a2-d2de3ef4476c",
+          "queue_seconds": 0.0002001998946070671
+        },
+        {
+          "event": "executor_task_finished",
+          "pid": 197308,
+          "pool": "memory",
+          "task_id": "a2a248f8-484c-4046-b044-fbf4a52d51d7",
+          "session_id": "c8391a15-104c-4626-b7a2-d2de3ef4476c",
+          "execution_seconds": 6.211104500107467,
+          "error_type": null
+        }
+      ]
+    },
+    {
+      "queue_capacity": 2,
+      "dialogue": 1,
+      "messages": [
+        "查一下 DEMO-1001",
+        "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+        "以后遇到尚未发货的订单，先在订单编号后告诉我发货状态。",
+        "下次和以后查到订单还没发货时，都紧接订单号展示发货状态。",
+        "查看我的查单顺序偏好。"
+      ],
+      "turn_seconds": [
+        21.961,
+        1.365,
+        2.913,
+        2.886,
+        8.349
+      ],
+      "exit_seconds": 6.075,
+      "accepted": 3,
+      "rejected": 0,
+      "activated": 1,
+      "events": [
+        {
+          "event": "executor_submission",
+          "pid": 169296,
+          "pool": "memory",
+          "task_id": "f5f637fe-7f41-4e93-b712-f6c7167ee48a",
+          "session_id": "78cc8d97-94cb-477f-9135-f0a62073ff34",
+          "result": "accepted",
+          "error_type": null
+        },
+        {
+          "event": "executor_task_started",
+          "pid": 169296,
+          "pool": "memory",
+          "task_id": "f5f637fe-7f41-4e93-b712-f6c7167ee48a",
+          "session_id": "78cc8d97-94cb-477f-9135-f0a62073ff34",
+          "queue_seconds": 0.00037320004776120186
+        },
+        {
+          "event": "executor_submission",
+          "pid": 169296,
+          "pool": "memory",
+          "task_id": "449f9651-ea76-4604-a2eb-fc8d250c6875",
+          "session_id": "78cc8d97-94cb-477f-9135-f0a62073ff34",
+          "result": "accepted",
+          "error_type": null
+        },
+        {
+          "event": "executor_submission",
+          "pid": 169296,
+          "pool": "memory",
+          "task_id": "bfae5f0f-85d2-439d-80e7-da057e71bb33",
+          "session_id": "78cc8d97-94cb-477f-9135-f0a62073ff34",
+          "result": "accepted",
+          "error_type": null
+        },
+        {
+          "event": "executor_task_finished",
+          "pid": 169296,
+          "pool": "memory",
+          "task_id": "f5f637fe-7f41-4e93-b712-f6c7167ee48a",
+          "session_id": "78cc8d97-94cb-477f-9135-f0a62073ff34",
+          "execution_seconds": 6.332949100062251,
+          "error_type": null
+        },
+        {
+          "event": "executor_task_started",
+          "pid": 169296,
+          "pool": "memory",
+          "task_id": "449f9651-ea76-4604-a2eb-fc8d250c6875",
+          "session_id": "78cc8d97-94cb-477f-9135-f0a62073ff34",
+          "queue_seconds": 3.919067000038922
+        },
+        {
+          "event": "executor_task_finished",
+          "pid": 169296,
+          "pool": "memory",
+          "task_id": "449f9651-ea76-4604-a2eb-fc8d250c6875",
+          "session_id": "78cc8d97-94cb-477f-9135-f0a62073ff34",
+          "execution_seconds": 5.903627700172365,
+          "error_type": null
+        },
+        {
+          "event": "executor_task_started",
+          "pid": 169296,
+          "pool": "memory",
+          "task_id": "bfae5f0f-85d2-439d-80e7-da057e71bb33",
+          "session_id": "78cc8d97-94cb-477f-9135-f0a62073ff34",
+          "queue_seconds": 7.020192999858409
+        },
+        {
+          "event": "executor_task_finished",
+          "pid": 169296,
+          "pool": "memory",
+          "task_id": "bfae5f0f-85d2-439d-80e7-da057e71bb33",
+          "session_id": "78cc8d97-94cb-477f-9135-f0a62073ff34",
+          "execution_seconds": 6.224646400194615,
+          "error_type": null
+        }
+      ]
+    },
+    {
+      "queue_capacity": 2,
+      "dialogue": 2,
+      "messages": [
+        "查询 DEMO-1001 的状态。",
+        "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+        "帮我查一下 DEMO-1004。",
+        "之后每次查到未发货的订单，都先在订单号后显示发货状态。"
+      ],
+      "turn_seconds": [
+        22.413,
+        1.361,
+        18.351,
+        1.665
+      ],
+      "exit_seconds": 7.443,
+      "accepted": 2,
+      "rejected": 0,
+      "activated": 2,
+      "events": [
+        {
+          "event": "executor_submission",
+          "pid": 46204,
+          "pool": "memory",
+          "task_id": "41a3d7bf-135a-421d-8634-c6f6f23cbb31",
+          "session_id": "36d987d0-3a45-4bfa-9c59-580a75069cf1",
+          "result": "accepted",
+          "error_type": null
+        },
+        {
+          "event": "executor_task_started",
+          "pid": 46204,
+          "pool": "memory",
+          "task_id": "41a3d7bf-135a-421d-8634-c6f6f23cbb31",
+          "session_id": "36d987d0-3a45-4bfa-9c59-580a75069cf1",
+          "queue_seconds": 0.0004908000119030476
+        },
+        {
+          "event": "executor_task_finished",
+          "pid": 46204,
+          "pool": "memory",
+          "task_id": "41a3d7bf-135a-421d-8634-c6f6f23cbb31",
+          "session_id": "36d987d0-3a45-4bfa-9c59-580a75069cf1",
+          "execution_seconds": 7.215367499738932,
+          "error_type": null
+        },
+        {
+          "event": "executor_submission",
+          "pid": 46204,
+          "pool": "memory",
+          "task_id": "c05138f0-410d-48f8-ba8d-a093ae6bf35b",
+          "session_id": "36d987d0-3a45-4bfa-9c59-580a75069cf1",
+          "result": "accepted",
+          "error_type": null
+        },
+        {
+          "event": "executor_task_started",
+          "pid": 46204,
+          "pool": "memory",
+          "task_id": "c05138f0-410d-48f8-ba8d-a093ae6bf35b",
+          "session_id": "36d987d0-3a45-4bfa-9c59-580a75069cf1",
+          "queue_seconds": 6.719958037137985e-05
+        },
+        {
+          "event": "executor_task_finished",
+          "pid": 46204,
+          "pool": "memory",
+          "task_id": "c05138f0-410d-48f8-ba8d-a093ae6bf35b",
+          "session_id": "36d987d0-3a45-4bfa-9c59-580a75069cf1",
+          "execution_seconds": 6.213194000069052,
+          "error_type": null
+        }
+      ]
+    }
+  ],
+  "mysql": "8.0.46",
+  "milvus": "3.0.2",
+  "isolated_resources_removed": true
+}

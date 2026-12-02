@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from config import load_config
 from config.demo import CONSUMER_ID
+from order_mysql_fixture import isolated_order_preferences
 from utils.mysql import connection_config
 
 
@@ -150,13 +151,16 @@ def verify(source, evidence):
     payload = json.loads(source.read_text(encoding="utf-8"))
     payload["mysql"]["database"] = name
     payload["mcp"] = {"url": f"http://127.0.0.1:{port}/mcp", "port": port, "read_token": secrets.token_urlsafe(32)}
-    payload.pop("policy", None)
     payload.pop("refund_policy_events_dir", None)
 
     with tempfile.TemporaryDirectory(prefix="order-demo-retire-detail-") as directory:
         config = Path(directory) / "settings.json"
-        config.write_text(json.dumps(payload), encoding="utf-8")
-        with pymysql.connect(autocommit=True, **connection_config(settings.mysql)) as db, db.cursor() as cur:
+        server_config = Path(directory) / "mcp.json"
+        server_config.write_text(json.dumps({key: value for key, value in payload.items() if key != "policy"}),
+                                 encoding="utf-8")
+        with (isolated_order_preferences(payload, name),
+              pymysql.connect(autocommit=True, **connection_config(settings.mysql)) as db, db.cursor() as cur):
+            config.write_text(json.dumps(payload), encoding="utf-8")
             cur.execute("SELECT VERSION()")
             evidence["mysql"] = cur.fetchone()[0]
             print(f"SELECT VERSION(): {evidence['mysql']}", flush=True)
@@ -167,7 +171,7 @@ def verify(source, evidence):
                 run("manage", config, "seed")
                 run("cli", config, "--init-checkpoints")
                 with tempfile.TemporaryFile() as log, subprocess.Popen(
-                    application_command("mcp_service.server", config), cwd=ROOT, stderr=log,
+                    application_command("mcp_service.server", server_config), cwd=ROOT, stderr=log,
                 ) as server:
                     try:
                         deadline = time.monotonic() + 15

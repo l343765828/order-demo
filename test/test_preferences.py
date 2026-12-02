@@ -16,6 +16,7 @@ from implementations.refund import host
 from model.orders.query import OrderQueryResult
 from model.refund.flow import InvestigationPlan, OrderToolEvent
 from model.refund.preference import PreferenceCommand
+from utils.qwen_client import create_qwen_client
 
 
 @pytest.fixture
@@ -41,7 +42,8 @@ def host_cli(capsys):
 
         args = SimpleNamespace(session="session", message=message, history=False)
         with httpx.Client(transport=httpx.MockTransport(unexpected)) as http:
-            assert run_cli(args, saver, http, settings=settings, conversations=conversations,
+            assert run_cli(args, saver, create_qwen_client(settings.qwen, http_client=http),
+                           settings=settings, conversations=conversations,
                            dispatches=Mock()) == 0
         return capsys.readouterr().out
 

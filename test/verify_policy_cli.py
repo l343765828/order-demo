@@ -33,7 +33,7 @@ from model.refund.status import RefundEvent
 from utils.mcp_client import bind_mcp_tool, open_mcp_client
 from utils.mysql import connection_config, mysql_connection
 from launch_with_config import application_command
-from order_mysql_fixture import isolated_order_database
+from order_mysql_fixture import isolated_order_database, isolated_order_preferences
 from verify_order_cli import read_events
 import verify_policy_faults as faults
 
@@ -280,6 +280,7 @@ def main():
         mysql = load_config(order_config).mysql
         settings["mysql"]["database"] = mysql.database
         settings["policy"].update(catalog_database=mysql.database, milvus_collection=mysql.database)
+        resources.enter_context(isolated_order_preferences(settings, mysql.database))
         isolation = folder / "isolated-config.json"
         isolation.write_text(json.dumps(settings), encoding="utf-8")
         isolated_settings = load_config(isolation)

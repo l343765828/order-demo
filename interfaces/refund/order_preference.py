@@ -3,7 +3,17 @@
 from typing import Protocol
 
 from model.refund.flow import ExchangeMessage
-from model.refund.order_preference import ActiveOrderPreference
+from model.refund.order_preference import ActiveOrderPreference, OrderPreferenceExtraction
+
+
+# 答复完成后安排已登记授权的偏好提取。
+class OrderPreferenceScheduler(Protocol):
+    # 接收本轮授权快照，受理结果由后台事件记录。
+    def schedule(self, request: OrderPreferenceExtraction) -> None:
+
+        # region 声明安排偏好提取的业务接口
+        ...
+        # endregion
 
 
 # 由存储适配器统一报告第三方依赖失败，供 Host 降级处理。

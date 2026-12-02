@@ -1,10 +1,19 @@
 """适配免鉴权 Qwen 服务的 LangChain 请求。"""
 from typing import Any
 
+import httpx
 from langchain_openai import ChatOpenAI
 from openai import omit
 
 from config import QwenConfig
+
+
+# 创建由调用方使用上下文关闭的 Qwen HTTP 传输，不读取代理环境变量。
+def open_qwen_http_client() -> httpx.Client:
+
+    # region 为会话和后台核对共用一个 HTTP 客户端
+    return httpx.Client(trust_env=False)
+    # endregion
 
 
 # 适配 Qwen 服务所需的 LangChain 请求消息格式。

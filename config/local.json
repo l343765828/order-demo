@@ -1,4 +1,10 @@
 {
+  "executors": {
+    "memory": {
+      "max_workers": 1,
+      "queue_capacity": 2
+    }
+  },
   "order_preference_collection_prefix": "order_demo_order_response_v1",
   "mysql": {
     "host": "192.168.18.149",

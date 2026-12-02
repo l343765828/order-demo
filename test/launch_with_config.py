@@ -17,10 +17,10 @@ def application_command(module: str, config_path: Path, *app_args: str) -> list[
 
 
 def capture_schema_responses(event, *schemas):
-    from implementations.refund import host
+    from utils import qwen_client
     from utils.events import log_event
 
-    create_client = host.create_qwen_client
+    create_client = qwen_client.create_qwen_client
     by_name = {
         (schema.model_json_schema().get("title", schema.__name__), frozenset(schema.model_fields)): schema
         for schema in schemas
@@ -46,7 +46,7 @@ def capture_schema_responses(event, *schemas):
         http_client.event_hooks["response"].append(capture)
         return create_client(config, http_client=http_client)
 
-    host.create_qwen_client = create
+    qwen_client.create_qwen_client = create
 
 
 if __name__ == "__main__":

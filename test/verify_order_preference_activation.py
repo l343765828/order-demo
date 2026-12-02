@@ -159,28 +159,34 @@ class ObservedMemory(Mem0OrderPreferences):
 
 def launch(argv):
     import cli
+    from implementations.refund import mem0_order_preferences
     from implementations.refund.decision import QwenDecider
 
     config, services, prefix, fault, *args = argv
     if fault == "other_consumer":
-        from implementations.refund import host
-        host.CONSUMER_ID = "DEMO-USER-02"
-    use_config(config)
+        cli.CONSUMER_ID = "DEMO-USER-02"
     capture_schema_responses(CaptureEvent.ORDER_PREFERENCE, OrderPreferenceIntent,
                              OrderPreferenceApplicability, OrderPreferenceReview, OrderPreferenceProposal,
                              OrderPreferenceStatusNumberReply, OrderPreferenceConversationIntent,
                              OrderPreferenceAnswersConfirmation, OrderPreferenceManagementIntent)
     sys.argv = ["cli.py", *args]
     with ExitStack() as resources:
-        if fault == "configured":
-            active_config = json.loads(Path(config).read_text(encoding="utf-8-sig"))
-            service_config = json.loads(Path(services).read_text(encoding="utf-8-sig"))
-            active_config.update({field: service_config[field] for field in ("policy", "embedding", "reranker")})
-            active_config["order_preference_collection_prefix"] = prefix
-            folder = resources.enter_context(TemporaryDirectory())
-            settings = Path(folder) / "settings.json"
-            settings.write_text(json.dumps(active_config), encoding="utf-8")
-            use_config(settings)
+        active_config = json.loads(Path(services).read_text(encoding="utf-8-sig"))
+        active_config.pop("refund_policy_events_dir", None)
+        active_config.update(json.loads(Path(config).read_text(encoding="utf-8-sig")))
+        active_config["order_preference_collection_prefix"] = prefix
+        folder = resources.enter_context(TemporaryDirectory())
+        settings = Path(folder) / "settings.json"
+        settings.write_text(json.dumps(active_config), encoding="utf-8")
+        use_config(settings)
+        if fault == "configured_init_error":
+            resources.enter_context(patch.object(mem0_order_preferences, "open_mem0_client",
+                                                 side_effect=ConnectionError("隔离验收注入初始化失败")))
+        if fault == "configured_recall_error":
+            from mem0 import Memory
+
+            resources.enter_context(patch.object(Memory, "search", side_effect=TimeoutError("隔离验收注入召回失败")))
+        if fault.startswith("configured"):
             return cli.main()
         candidates, active = resources.enter_context(memories(services, prefix))
         if fault == "invalid_proposal":
@@ -390,9 +396,16 @@ def verify(development, services, evidence, *, confirmation=False, answer_check=
         db_config = Path(folder) / "settings.json"
         db_config.write_text(json.dumps(payload), encoding="utf-8")
 
-        with isolated_order_database(db_config) as (config, cursor), order_mcp_process(config):
+        with (
+            isolated_order_database(db_config) as (config, cursor),
+            order_mcp_process(config),
+            ExitStack() as resources,
+        ):
             cursor.execute("SELECT VERSION()")
             evidence["mysql"] = cursor.fetchone()[0]
+            evidence["isolated_mysql_database"] = load_config(config).mysql.database
+            if configured:
+                evidence["isolated_collection_prefix"] = configured_scope
             run("cli", config, "--init-checkpoints")
 
             def turn(message, *, session=None, fault="none", scope=prefix, history=False):
@@ -409,6 +422,10 @@ def verify(development, services, evidence, *, confirmation=False, answer_check=
                 evidence["turns"].append({"message": message, "stdout": result.stdout, "events": observed,
                                           "exit_code": result.returncode, "fault": fault, "child_errors": child_errors,
                                           "history": history})
+                if fault == "configured_init_error":
+                    diagnostic = "查单长期偏好的 Mem0 初始化失败。"
+                    evidence["turns"][-1]["startup_diagnostic"] = diagnostic if diagnostic in result.stderr else None
+                    return None, result.stdout, observed
                 assert result.returncode == 0, (message, result.returncode, child_errors)
                 sid, reply = result.stdout.rstrip("\n").split("\n", 1)
                 print(message, "=>", reply.replace("\n", " / "), flush=True)
@@ -425,19 +442,27 @@ def verify(development, services, evidence, *, confirmation=False, answer_check=
             active_filter = {"user_id": CONSUMER_ID,
                              OrderPreferenceLimits.ACTIVATION_METADATA: OrderPreferenceState.ACTIVE.value}
             control = MilvusClient(uri=settings.policy.milvus_uri, token=settings.policy.milvus_token, timeout=10)
-            try:
-                evidence["milvus"] = control.get_server_version(timeout=10)
-                assert not any(control.has_collection(name, timeout=10) for name in names)
+            resources.callback(control.close)
+            evidence["milvus"] = control.get_server_version(timeout=10)
+            assert not any(control.has_collection(name, timeout=10) for name in names)
 
+            try:
                 def active_records():
                     with memories(services, prefix) as (_, active):
                         return active.get_all(filters=active_filter)["results"]
 
                 if configured:
+                    _, stdout, events = turn(LOOKUP, scope=configured_scope, fault="configured_init_error")
+                    startup = evidence["turns"][-1]
+                    check("configured_cli_stops_on_mem0_init_error", startup["exit_code"] != 0 and not stdout
+                          and startup["startup_diagnostic"] and occurs(events, OrderPreferenceEvent.STORE_UNAVAILABLE))
                     _, reply, _ = turn("查看我的查单顺序偏好。", scope=configured_scope, fault="configured")
                     check("configured_cli_uses_isolated_store", reply == "尚未设置订单状态答复顺序偏好。")
                     _, _, events = turn(EXPLICIT, scope=configured_scope, fault="configured")
                     check("configured_cli_activates", occurs(events, OrderPreferenceEvent.ACTIVATED))
+                    _, reply, events = turn(LOOKUP, scope=configured_scope, fault="configured_recall_error")
+                    check("configured_cli_uses_default_after_recall_error", reply == DEFAULT
+                          and occurs(events, OrderPreferenceEvent.FAILED))
                     _, reply, _ = turn(LOOKUP, scope=configured_scope, fault="configured")
                     check("configured_cli_recalls_across_processes", reply == PRIORITY)
                     _, reply, _ = turn("删除我的查单顺序偏好。", scope=configured_scope, fault="configured")
@@ -546,8 +571,8 @@ def verify(development, services, evidence, *, confirmation=False, answer_check=
                         check(fault, reply == "我了解你的订单状态答复顺序要求。"
                               and not occurs(events, OrderPreferenceEvent.ACTIVATED))
                         if fault in {"omit_condition", "unclear"}:
-                            scopes = [e["decision"] for e in events if e["event"] == OrderPreferenceEvent.SCOPE_CHECKED.value]
-                            check(f"{fault}_candidate_checked", len(scopes) == 2 and scopes[0] != scopes[1])
+                            scopes = [e["supported"] for e in events if e["event"] == OrderPreferenceEvent.SCOPE_CHECKED.value]
+                            check(f"{fault}_candidate_checked", scopes == [True, False])
                         if fault == "omit_position":
                             reviews = [e["decision"] for e in events if e["event"] == OrderPreferenceEvent.REVIEWED.value]
                             check("omitted_position_review", len(reviews) == 1 and reviews[0]["same_position"] is False)
@@ -564,7 +589,8 @@ def verify(development, services, evidence, *, confirmation=False, answer_check=
                     ):
                         _, _, events = turn(message, fault=fault)
                         extracted = [e["input"] for e in events if e["event"] == EvidenceEvent.EXTRACTION.value]
-                        scopes = [e["decision"] for e in events if e["event"] == OrderPreferenceEvent.SCOPE_CHECKED.value]
+                        scopes = [json.loads(e["raw"]) for e in events if e["event"] == CaptureEvent.ORDER_PREFERENCE.value
+                                  and e.get("schema") == OrderPreferenceApplicability.__name__ and e["valid"]]
                         check(name, [[m["content"] for m in messages] for messages in extracted] == [[message]]
                               and len(scopes) == 1
                               and scopes[0]["when_unshipped"] == PreferenceScopeCoverage.OTHER_FACTS.value
@@ -606,7 +632,6 @@ def verify(development, services, evidence, *, confirmation=False, answer_check=
                     if control.has_collection(name, timeout=10):
                         control.drop_collection(name, timeout=10)
                 evidence["isolated_mem0_removed"] = not any(control.has_collection(name, timeout=10) for name in names)
-                control.close()
             assert evidence["isolated_mem0_removed"]
     evidence["isolated_mysql_removed"] = True
     assert all(evidence["checks"].values()), [name for name, passed in evidence["checks"].items() if not passed]

@@ -19,10 +19,10 @@ sys.path.insert(0, str(ROOT))
 from implementations.refund.conversations import MySQLConversationService
 from utils.database import create_mysql_engine
 from utils.mcp_client import controlled_mcp_http
-from config import load_config
+from config import DEFAULT_PATH, load_config
 from implementations.orders.reply import SERVICE_ERROR, UNAVAILABLE
 from config.demo import CONSUMER_ID
-from order_mysql_fixture import isolated_order_database, order_mcp_process
+from order_mysql_fixture import isolated_order_database, isolated_order_preferences, order_mcp_process
 
 
 def read_events(text):
@@ -61,7 +61,13 @@ async def check_mcp_permissions(url, token, session_id):
 
 def verify(source):
     with isolated_order_database(source) as (config_path, cur):
-        verify_cli(config_path, cur)
+        payload = json.loads((source or DEFAULT_PATH).read_text(encoding="utf-8-sig"))
+        payload.update(json.loads(config_path.read_text(encoding="utf-8")))
+        namespace = payload["mysql"]["database"]
+        with isolated_order_preferences(payload, namespace):
+            payload["policy"].update(catalog_database=namespace, milvus_collection=namespace)
+            config_path.write_text(json.dumps(payload), encoding="utf-8")
+            verify_cli(config_path, cur)
 
 
 def verify_cli(config_path, cur):
@@ -94,7 +100,7 @@ def verify_cli(config_path, cur):
             assert own.startswith("会话：")
             sid = own.splitlines()[0].removeprefix("会话：")
             nodes = [x["node"] for x in own_events if x["event"] == "graph_node"]
-            assert nodes == ["intent", "preferences", "plan", "execute", "observe", "replan"]
+            assert nodes == ["intent", "plan", "execute", "observe", "replan"], nodes
             first = {event["event"]: event for event in own_events}
             seen = first["react_call"]
             assert seen["model_tool_call_id"] == first["react_observation"]["model_tool_call_id"]

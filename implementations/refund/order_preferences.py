@@ -28,11 +28,11 @@ from model.orders.status import ShippingStatus
 from model.refund.flow import ExchangeMessage, OrderState
 from model.refund.order_preference import (
     OrderPreferenceAnswersConfirmation, OrderPreferenceApplicability, OrderPreferenceConversationIntent,
-    OrderPreferenceEvent, OrderPreferenceFollowUp,
+    OrderPreferenceEvent, OrderPreferenceExtraction, OrderPreferenceFollowUp,
     OrderPreferenceFollowUpStage,
     OrderPreferenceHabit, OrderPreferenceIntent, OrderPreferenceManagement, OrderPreferenceManagementIntent,
     OrderPreferenceProposal, OrderPreferenceReview,
-    OrderPreferenceStatusNumberReply, PreferenceScopeCoverage,
+    OrderPreferenceStatusNumberReply, OrderPreferenceTaskStage, PreferenceScopeCoverage,
 )
 from model.refund.status import ConversationRole, OrderGoal
 
@@ -131,10 +131,10 @@ class OrderPreferences:
 
     # 写入或登记偏好时等待当前消费者的锁，未取得锁时终止本次写操作。
     @contextmanager
-    def _locked(self) -> Iterator[None]:
+    def _locked(self, consumer_id: str) -> Iterator[None]:
 
         # region 统一校验写入锁并在操作结束后由调用策略释放
-        with self._serialize(self._consumer_id) as acquired:
+        with self._serialize(consumer_id) as acquired:
             if not acquired:
 
                 # region 写入锁被占用时保留当前权威状态
@@ -462,7 +462,7 @@ class OrderPreferences:
 
         # region 在消费者锁内登记授权，失败时记录原因并保留已生效状态
         try:
-            with self._locked():
+            with self._locked(self._consumer_id):
                 return self._store.reserve(self._consumer_id, revision=revision)
         except OrderPreferencePublicationUnconfirmed:
 
@@ -480,28 +480,31 @@ class OrderPreferences:
 
         # endregion
 
-    # 答复完成后提取并发布候选。完整本轮原文只供模型核对授权语境。
-    def activate(self, messages: list[ExchangeMessage], current_original: str, emit: Callable[..., None], *,
-                 revision: str, scope_checked: bool = False) -> None:
+    # 根据已登记的授权快照提取并发布候选；本轮原文只供模型核对授权语境。
+    def activate(self, request: OrderPreferenceExtraction, emit: Callable[..., None]) -> None:
 
         # region 提取候选、核对授权范围并发布通过核对的偏好
+        stage = OrderPreferenceTaskStage.EXTRACTION
         try:
 
             # region 从隔离存储提取候选并检查原话的适用范围
             emit(OrderPreferenceEvent.SUBMITTED.value)
-            candidates = self._store.extract(self._consumer_id, messages)
+            messages = list(request.messages)
+            candidates = self._store.extract(request.consumer_id, messages)
             if not candidates:
 
                 # region 原生提取为空，保留当前生效记录
+                emit(OrderPreferenceEvent.EXTRACTION_EMPTY.value)
                 return
                 # endregion
 
+            stage = OrderPreferenceTaskStage.REVIEW
             confirmed = messages[0].role is ConversationRole.ASSISTANT
             if (
                 # 直接授权来自用户原话，尚未获得程序生成的适用条件。
                 not confirmed
                 # 消费者保留条件的独立请求尚未经程序核验。
-                and not scope_checked
+                and not request.scope_checked
                 # 用户原话缺少或扩大了首批可判定的范围。
                 and not self._supports_shipping_scope("\n".join(message.content for message in messages), emit)
             ):
@@ -530,7 +533,7 @@ class OrderPreferences:
                 authorization = ([message.model_dump(mode="json") for message in messages] if confirmed
                                  else [message.content for message in messages])
                 review = self._decide(OrderPreferenceReview, review_prompt.substitute(inputs=json.dumps({
-                    "current_message": current_original,
+                    "current_message": request.current_original,
                     "authorization": authorization, "candidate": candidate,
                 }, ensure_ascii=False)))
                 emit(OrderPreferenceEvent.REVIEWED.value, decision=review.model_dump(mode="json"))
@@ -542,8 +545,9 @@ class OrderPreferences:
                 ):
 
                     # region 完整语义核对通过后才发布到已生效存储
-                    with self._locked():
-                        identifier = self._store.publish(self._consumer_id, candidate, revision=revision)
+                    stage = OrderPreferenceTaskStage.PUBLICATION
+                    with self._locked(request.consumer_id):
+                        identifier = self._store.publish(request.consumer_id, candidate, revision=request.revision)
                     if identifier is not None:
 
                         # region 只有当前授权实际生效时记录发布事件
@@ -553,6 +557,7 @@ class OrderPreferences:
                     return
                     # endregion
 
+            emit(OrderPreferenceEvent.REVIEW_REJECTED.value)
             # endregion
 
         except OrderPreferencePublicationUnconfirmed:
@@ -564,7 +569,7 @@ class OrderPreferences:
         except (OpenAIError, ValueError, OrderPreferenceStorageError, SQLAlchemyError):
 
             # region 提取、核对或保存失败时仅记录后台结果
-            emit(OrderPreferenceEvent.FAILED.value, stage=OrderPreferenceReview.__name__)
+            emit(OrderPreferenceEvent.FAILED.value, stage=stage.value)
             # endregion
 
         # endregion
@@ -624,7 +629,7 @@ class OrderPreferences:
                 case OrderPreferenceManagement.DELETE:
 
                     # region 按消费者串行删除当前值，写入删除顺序以拒绝较早授权
-                    with self._locked():
+                    with self._locked(self._consumer_id):
                         deleted = self._store.delete(self._consumer_id, revision=revision)
                     return ("已删除订单状态答复顺序偏好。" if deleted else "已有更新的偏好操作，本次删除没有生效。")
                     # endregion
@@ -659,9 +664,8 @@ class OrderPreferences:
         scope = self._decide(OrderPreferenceApplicability, CLASSIFY_ORDER_PREFERENCE_SCOPE.substitute(
             text=json.dumps(text, ensure_ascii=False),
         ))
-        emit(OrderPreferenceEvent.SCOPE_CHECKED.value, decision=scope.model_dump(mode="json"))
         condition_quote = scope.unshipped_condition_quote
-        return (
+        supported = (
             scope.when_unshipped is PreferenceScopeCoverage.ALWAYS
             and scope.when_shipped is PreferenceScopeCoverage.NEVER
             and scope.other_fact_quote is None
@@ -669,6 +673,8 @@ class OrderPreferences:
             and bool(condition_quote.strip())
             and condition_quote in text
         )
+        emit(OrderPreferenceEvent.SCOPE_CHECKED.value, supported=supported)
+        return supported
         # endregion
 
     # 依据已取得的订单事实校验排序，只返回需要前置的独立状态字段。

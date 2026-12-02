@@ -174,7 +174,11 @@ def verify(config_path, cursor):
             saver.setup()
             args = Namespace(session=sid, message=user.content, history=False)
             with pytest.raises(RuntimeError, match='流程中断'):
-                host.run_cli(args, saver, http, settings=load_config(config_path), conversations=storage,
+                settings = load_config(config_path)
+                from utils.qwen_client import create_qwen_client
+
+                host.run_cli(args, saver, create_qwen_client(settings.qwen, http_client=http),
+                             settings=settings, conversations=storage,
                              dispatches=MySQLRefundDispatchService(engine))
         assert messages(cursor, sid) == ((1, 'user', user.content),)
         assert_can_lock(cursor, sid)
