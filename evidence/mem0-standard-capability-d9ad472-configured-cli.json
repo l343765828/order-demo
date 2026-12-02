@@ -1,0 +1,521 @@
+{
+  "turns": [
+    {
+      "message": "查一下 DEMO-1001",
+      "stdout": "",
+      "events": [
+        {
+          "event": "order_preference_store_unavailable",
+          "pid": 176644
+        }
+      ],
+      "exit_code": 1,
+      "fault": "configured_init_error",
+      "child_errors": [],
+      "history": false,
+      "startup_diagnostic": "查单长期偏好的 Mem0 初始化失败。"
+    },
+    {
+      "message": "查看我的查单顺序偏好。",
+      "stdout": "会话：5e621c36-9a98-416d-b565-67301712f154\n尚未设置订单状态答复顺序偏好。\n",
+      "events": [
+        {
+          "event": "order_preference_model_response",
+          "pid": 176980,
+          "raw": "{\"explicit_quote\":null,\"context_quote\":null,\"temporary_first\":null,\"unsupported_or_private\":false}",
+          "valid": true,
+          "schema": "OrderPreferenceIntent"
+        },
+        {
+          "event": "order_preference_model_response",
+          "pid": 176980,
+          "raw": "{\n  \"action\": \"view\",\n  \"quote\": \"查看我的查单顺序偏好。\"\n}",
+          "valid": true,
+          "schema": "OrderPreferenceManagementIntent"
+        },
+        {
+          "event": "turn_completed",
+          "pid": 176980,
+          "session_id": "5e621c36-9a98-416d-b565-67301712f154",
+          "trace_id": "d55cb053-6e1a-44e6-92a3-b3c4edc83ef1"
+        }
+      ],
+      "exit_code": 0,
+      "fault": "configured",
+      "child_errors": [],
+      "history": false
+    },
+    {
+      "message": "以后查到订单未发货时，把发货状态放在订单号后第一项。",
+      "stdout": "会话：09c03325-43a5-4526-bf2e-75440b2bfc3b\n我了解你的订单状态答复顺序要求。\n",
+      "events": [
+        {
+          "event": "order_preference_model_response",
+          "pid": 155824,
+          "raw": "{\"explicit_quote\":\"以后查到订单未发货时，把发货状态放在订单号后第一项。\",\"context_quote\":null,\"temporary_first\":null,\"unsupported_or_private\":false}",
+          "valid": true,
+          "schema": "OrderPreferenceIntent"
+        },
+        {
+          "event": "turn_completed",
+          "pid": 155824,
+          "session_id": "09c03325-43a5-4526-bf2e-75440b2bfc3b",
+          "trace_id": "acc4ea89-7a8c-4ebf-977d-bc4e6d8d3d35"
+        },
+        {
+          "event": "order_preference_submitted",
+          "pid": 155824,
+          "session_id": "09c03325-43a5-4526-bf2e-75440b2bfc3b",
+          "trace_id": "acc4ea89-7a8c-4ebf-977d-bc4e6d8d3d35"
+        },
+        {
+          "event": "order_preference_model_response",
+          "pid": 155824,
+          "raw": "{\"unshipped_condition_quote\":\"未发货\",\"when_unshipped\":\"always\",\"when_shipped\":\"never\",\"other_fact_quote\":null}",
+          "valid": true,
+          "schema": "OrderPreferenceApplicability"
+        },
+        {
+          "event": "order_preference_scope_checked",
+          "pid": 155824,
+          "session_id": "09c03325-43a5-4526-bf2e-75440b2bfc3b",
+          "trace_id": "acc4ea89-7a8c-4ebf-977d-bc4e6d8d3d35",
+          "supported": true
+        },
+        {
+          "event": "order_preference_model_response",
+          "pid": 155824,
+          "raw": "{\"unshipped_condition_quote\":\"未发货\",\"when_unshipped\":\"always\",\"when_shipped\":\"never\",\"other_fact_quote\":null}",
+          "valid": true,
+          "schema": "OrderPreferenceApplicability"
+        },
+        {
+          "event": "order_preference_scope_checked",
+          "pid": 155824,
+          "session_id": "09c03325-43a5-4526-bf2e-75440b2bfc3b",
+          "trace_id": "acc4ea89-7a8c-4ebf-977d-bc4e6d8d3d35",
+          "supported": true
+        },
+        {
+          "event": "order_preference_model_response",
+          "pid": 155824,
+          "raw": "{\n  \"same_scenario\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"candidate_first_after_order_id\": \"shipping_status\"\n}",
+          "valid": true,
+          "schema": "OrderPreferenceReview"
+        },
+        {
+          "event": "order_preference_reviewed",
+          "pid": 155824,
+          "session_id": "09c03325-43a5-4526-bf2e-75440b2bfc3b",
+          "trace_id": "acc4ea89-7a8c-4ebf-977d-bc4e6d8d3d35",
+          "decision": {
+            "same_scenario": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "candidate_first_after_order_id": "shipping_status"
+          }
+        },
+        {
+          "event": "order_preference_activated",
+          "pid": 155824,
+          "session_id": "09c03325-43a5-4526-bf2e-75440b2bfc3b",
+          "trace_id": "acc4ea89-7a8c-4ebf-977d-bc4e6d8d3d35",
+          "identifier": "bc2c9bf3-85b0-4623-96b9-e3c5c767c889"
+        }
+      ],
+      "exit_code": 0,
+      "fault": "configured",
+      "child_errors": [],
+      "history": false
+    },
+    {
+      "message": "查一下 DEMO-1001",
+      "stdout": "会话：cee789c7-1792-411d-b80b-ea65daace1d3\n订单 DEMO-1001：已支付，未发货，无模拟退款记录，实付 19900 分。\n",
+      "events": [
+        {
+          "event": "order_preference_model_response",
+          "pid": 168664,
+          "raw": "{\"explicit_quote\":null,\"context_quote\":null,\"temporary_first\":null,\"unsupported_or_private\":false}",
+          "valid": true,
+          "schema": "OrderPreferenceIntent"
+        },
+        {
+          "event": "intent",
+          "pid": 168664,
+          "session_id": "cee789c7-1792-411d-b80b-ea65daace1d3",
+          "trace_id": "6be4b17d-efc9-477f-8691-1fa0155e2681",
+          "decision": {
+            "intent": "order_question",
+            "order_id": "DEMO-1001",
+            "order_goal": "status"
+          }
+        },
+        {
+          "event": "order_preference_failed",
+          "pid": 168664,
+          "session_id": "cee789c7-1792-411d-b80b-ea65daace1d3",
+          "trace_id": "6be4b17d-efc9-477f-8691-1fa0155e2681",
+          "stage": "OrderPreferenceProposal"
+        },
+        {
+          "event": "turn_completed",
+          "pid": 168664,
+          "session_id": "cee789c7-1792-411d-b80b-ea65daace1d3",
+          "trace_id": "6be4b17d-efc9-477f-8691-1fa0155e2681"
+        }
+      ],
+      "exit_code": 0,
+      "fault": "configured_recall_error",
+      "child_errors": [],
+      "history": false
+    },
+    {
+      "message": "查一下 DEMO-1001",
+      "stdout": "会话：8511018f-795f-4698-9c8b-a18f3a0e43a3\n订单 DEMO-1001：未发货，已支付，无模拟退款记录，实付 19900 分。\n",
+      "events": [
+        {
+          "event": "order_preference_model_response",
+          "pid": 146400,
+          "raw": "{\"explicit_quote\":null,\"context_quote\":null,\"temporary_first\":null,\"unsupported_or_private\":false}",
+          "valid": true,
+          "schema": "OrderPreferenceIntent"
+        },
+        {
+          "event": "intent",
+          "pid": 146400,
+          "session_id": "8511018f-795f-4698-9c8b-a18f3a0e43a3",
+          "trace_id": "a369a141-e321-4998-8962-fb75467e8092",
+          "decision": {
+            "intent": "order_question",
+            "order_id": "DEMO-1001",
+            "order_goal": "status"
+          }
+        },
+        {
+          "event": "order_preference_recalled",
+          "pid": 146400,
+          "session_id": "8511018f-795f-4698-9c8b-a18f3a0e43a3",
+          "trace_id": "a369a141-e321-4998-8962-fb75467e8092",
+          "identifiers": [
+            "bc2c9bf3-85b0-4623-96b9-e3c5c767c889"
+          ]
+        },
+        {
+          "event": "order_preference_model_response",
+          "pid": 146400,
+          "raw": "{\n  \"identifier\": \"bc2c9bf3-85b0-4623-96b9-e3c5c767c889\",\n  \"fields\": [\"order_id\", \"shipping_status\", \"payment_status\", \"refund_status\", \"paid_amount_fen\"]\n}",
+          "valid": true,
+          "schema": "OrderPreferenceProposal"
+        },
+        {
+          "event": "turn_completed",
+          "pid": 146400,
+          "session_id": "8511018f-795f-4698-9c8b-a18f3a0e43a3",
+          "trace_id": "a369a141-e321-4998-8962-fb75467e8092"
+        }
+      ],
+      "exit_code": 0,
+      "fault": "configured",
+      "child_errors": [],
+      "history": false
+    },
+    {
+      "message": "删除我的查单顺序偏好。",
+      "stdout": "会话：43627a4f-f852-49b4-9ea8-96834696d8bb\n已删除订单状态答复顺序偏好。\n",
+      "events": [
+        {
+          "event": "order_preference_model_response",
+          "pid": 193220,
+          "raw": "{\"explicit_quote\":null,\"context_quote\":null,\"temporary_first\":null,\"unsupported_or_private\":false}",
+          "valid": true,
+          "schema": "OrderPreferenceIntent"
+        },
+        {
+          "event": "order_preference_model_response",
+          "pid": 193220,
+          "raw": "{\n  \"action\": \"delete\",\n  \"quote\": \"删除我的查单顺序偏好。\"\n}",
+          "valid": true,
+          "schema": "OrderPreferenceManagementIntent"
+        },
+        {
+          "event": "turn_completed",
+          "pid": 193220,
+          "session_id": "43627a4f-f852-49b4-9ea8-96834696d8bb",
+          "trace_id": "d7719b4f-9033-41c9-9d77-e84292576ccc"
+        }
+      ],
+      "exit_code": 0,
+      "fault": "configured",
+      "child_errors": [],
+      "history": false
+    },
+    {
+      "message": "我平时查到订单未发货时，想在订单号后第一项看到发货状态。",
+      "stdout": "会话：a54c417c-c78c-46e1-a7cc-d1e26c847cba\n以后查询未发货的订单时，要在订单号后第一项展示发货状态吗？\n",
+      "events": [
+        {
+          "event": "order_preference_model_response",
+          "pid": 184152,
+          "raw": "{\"explicit_quote\":null,\"context_quote\":null,\"temporary_first\":null,\"unsupported_or_private\":false}",
+          "valid": true,
+          "schema": "OrderPreferenceIntent"
+        },
+        {
+          "event": "turn_completed",
+          "pid": 184152,
+          "session_id": "a54c417c-c78c-46e1-a7cc-d1e26c847cba",
+          "trace_id": "ff77d05f-29d3-4b85-b185-9891d57456fa"
+        }
+      ],
+      "exit_code": 0,
+      "fault": "configured",
+      "child_errors": [],
+      "history": false
+    },
+    {
+      "message": "是",
+      "stdout": "会话：a54c417c-c78c-46e1-a7cc-d1e26c847cba\n我了解你的订单状态答复顺序要求。\n",
+      "events": [
+        {
+          "event": "order_preference_model_response",
+          "pid": 184308,
+          "raw": "{\"explicit_quote\":\"是\",\"context_quote\":null,\"temporary_first\":null,\"unsupported_or_private\":false}",
+          "valid": true,
+          "schema": "OrderPreferenceIntent"
+        },
+        {
+          "event": "turn_completed",
+          "pid": 184308,
+          "session_id": "a54c417c-c78c-46e1-a7cc-d1e26c847cba",
+          "trace_id": "e98c66e2-db86-4a18-a05b-81f1bcaebfcd"
+        },
+        {
+          "event": "order_preference_submitted",
+          "pid": 184308,
+          "session_id": "a54c417c-c78c-46e1-a7cc-d1e26c847cba",
+          "trace_id": "e98c66e2-db86-4a18-a05b-81f1bcaebfcd"
+        },
+        {
+          "event": "order_preference_model_response",
+          "pid": 184308,
+          "raw": "{\"unshipped_condition_quote\":\"未发货\",\"when_unshipped\":\"always\",\"when_shipped\":\"never\",\"other_fact_quote\":null}",
+          "valid": true,
+          "schema": "OrderPreferenceApplicability"
+        },
+        {
+          "event": "order_preference_scope_checked",
+          "pid": 184308,
+          "session_id": "a54c417c-c78c-46e1-a7cc-d1e26c847cba",
+          "trace_id": "e98c66e2-db86-4a18-a05b-81f1bcaebfcd",
+          "supported": true
+        },
+        {
+          "event": "order_preference_model_response",
+          "pid": 184308,
+          "raw": "{\n  \"same_scenario\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"candidate_first_after_order_id\": \"shipping_status\"\n}",
+          "valid": true,
+          "schema": "OrderPreferenceReview"
+        },
+        {
+          "event": "order_preference_reviewed",
+          "pid": 184308,
+          "session_id": "a54c417c-c78c-46e1-a7cc-d1e26c847cba",
+          "trace_id": "e98c66e2-db86-4a18-a05b-81f1bcaebfcd",
+          "decision": {
+            "same_scenario": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "candidate_first_after_order_id": "shipping_status"
+          }
+        },
+        {
+          "event": "order_preference_activated",
+          "pid": 184308,
+          "session_id": "a54c417c-c78c-46e1-a7cc-d1e26c847cba",
+          "trace_id": "e98c66e2-db86-4a18-a05b-81f1bcaebfcd",
+          "identifier": "bc2c9bf3-85b0-4623-96b9-e3c5c767c889"
+        }
+      ],
+      "exit_code": 0,
+      "fault": "configured",
+      "child_errors": [],
+      "history": false
+    },
+    {
+      "message": "查一下 DEMO-1001",
+      "stdout": "会话：bcd154b8-b371-42a3-93bd-1b522aeb23b6\n订单 DEMO-1001：未发货，已支付，无模拟退款记录，实付 19900 分。\n",
+      "events": [
+        {
+          "event": "order_preference_model_response",
+          "pid": 198140,
+          "raw": "{\"explicit_quote\":null,\"context_quote\":null,\"temporary_first\":null,\"unsupported_or_private\":false}",
+          "valid": true,
+          "schema": "OrderPreferenceIntent"
+        },
+        {
+          "event": "intent",
+          "pid": 198140,
+          "session_id": "bcd154b8-b371-42a3-93bd-1b522aeb23b6",
+          "trace_id": "ca1d9f99-f925-45e9-bc05-7920359ca62d",
+          "decision": {
+            "intent": "order_question",
+            "order_id": "DEMO-1001",
+            "order_goal": "status"
+          }
+        },
+        {
+          "event": "order_preference_recalled",
+          "pid": 198140,
+          "session_id": "bcd154b8-b371-42a3-93bd-1b522aeb23b6",
+          "trace_id": "ca1d9f99-f925-45e9-bc05-7920359ca62d",
+          "identifiers": [
+            "bc2c9bf3-85b0-4623-96b9-e3c5c767c889"
+          ]
+        },
+        {
+          "event": "order_preference_model_response",
+          "pid": 198140,
+          "raw": "{\"identifier\": \"bc2c9bf3-85b0-4623-96b9-e3c5c767c889\", \"fields\": [\"order_id\", \"shipping_status\", \"payment_status\", \"refund_status\", \"paid_amount_fen\"]}",
+          "valid": true,
+          "schema": "OrderPreferenceProposal"
+        },
+        {
+          "event": "turn_completed",
+          "pid": 198140,
+          "session_id": "bcd154b8-b371-42a3-93bd-1b522aeb23b6",
+          "trace_id": "ca1d9f99-f925-45e9-bc05-7920359ca62d"
+        }
+      ],
+      "exit_code": 0,
+      "fault": "configured",
+      "child_errors": [],
+      "history": false
+    },
+    {
+      "message": "我说的顺序是查到未发货订单时，在订单号后先说发货状态。",
+      "stdout": "会话：5b1bffad-a529-44d3-b202-a0a3b7d079ed\n以后查询未发货的订单时，要在订单号后第一项展示发货状态吗？\n",
+      "events": [
+        {
+          "event": "order_preference_model_response",
+          "pid": 192540,
+          "raw": "{\"explicit_quote\":null,\"context_quote\":null,\"temporary_first\":null,\"unsupported_or_private\":false}",
+          "valid": true,
+          "schema": "OrderPreferenceIntent"
+        },
+        {
+          "event": "turn_completed",
+          "pid": 192540,
+          "session_id": "5b1bffad-a529-44d3-b202-a0a3b7d079ed",
+          "trace_id": "5d45dffe-cef0-46ca-8208-c72eef59c4bd"
+        }
+      ],
+      "exit_code": 0,
+      "fault": "configured",
+      "child_errors": [],
+      "history": false
+    },
+    {
+      "message": "今后查订单，就按我刚才说的顺序回答。",
+      "stdout": "会话：5b1bffad-a529-44d3-b202-a0a3b7d079ed\n我了解你的订单状态答复顺序要求。\n",
+      "events": [
+        {
+          "event": "order_preference_model_response",
+          "pid": 197952,
+          "raw": "{\"explicit_quote\":\"今后查订单，就按我刚才说的顺序回答。\",\"context_quote\":\"我说的顺序是查到未发货订单时，在订单号后先说发货状态。\",\"temporary_first\":null,\"unsupported_or_private\":false}",
+          "valid": true,
+          "schema": "OrderPreferenceIntent"
+        },
+        {
+          "event": "order_preference_model_response",
+          "pid": 197952,
+          "raw": "{\"unshipped_condition_quote\":\"未发货\",\"when_unshipped\":\"always\",\"when_shipped\":\"never\",\"other_fact_quote\":null}",
+          "valid": true,
+          "schema": "OrderPreferenceApplicability"
+        },
+        {
+          "event": "order_preference_scope_checked",
+          "pid": 197952,
+          "session_id": "5b1bffad-a529-44d3-b202-a0a3b7d079ed",
+          "trace_id": "70580444-04a3-496b-9c3c-ac9e49f0aba5",
+          "supported": true
+        },
+        {
+          "event": "turn_completed",
+          "pid": 197952,
+          "session_id": "5b1bffad-a529-44d3-b202-a0a3b7d079ed",
+          "trace_id": "70580444-04a3-496b-9c3c-ac9e49f0aba5"
+        },
+        {
+          "event": "order_preference_submitted",
+          "pid": 197952,
+          "session_id": "5b1bffad-a529-44d3-b202-a0a3b7d079ed",
+          "trace_id": "70580444-04a3-496b-9c3c-ac9e49f0aba5"
+        },
+        {
+          "event": "order_preference_model_response",
+          "pid": 197952,
+          "raw": "{\"unshipped_condition_quote\":\"未发货\",\"when_unshipped\":\"always\",\"when_shipped\":\"never\",\"other_fact_quote\":null}",
+          "valid": true,
+          "schema": "OrderPreferenceApplicability"
+        },
+        {
+          "event": "order_preference_scope_checked",
+          "pid": 197952,
+          "session_id": "5b1bffad-a529-44d3-b202-a0a3b7d079ed",
+          "trace_id": "70580444-04a3-496b-9c3c-ac9e49f0aba5",
+          "supported": true
+        },
+        {
+          "event": "order_preference_model_response",
+          "pid": 197952,
+          "raw": "{\n  \"same_scenario\": true,\n  \"same_exceptions\": true,\n  \"same_position\": true,\n  \"candidate_first_after_order_id\": \"shipping_status\"\n}",
+          "valid": true,
+          "schema": "OrderPreferenceReview"
+        },
+        {
+          "event": "order_preference_reviewed",
+          "pid": 197952,
+          "session_id": "5b1bffad-a529-44d3-b202-a0a3b7d079ed",
+          "trace_id": "70580444-04a3-496b-9c3c-ac9e49f0aba5",
+          "decision": {
+            "same_scenario": true,
+            "same_exceptions": true,
+            "same_position": true,
+            "candidate_first_after_order_id": "shipping_status"
+          }
+        },
+        {
+          "event": "order_preference_activated",
+          "pid": 197952,
+          "session_id": "5b1bffad-a529-44d3-b202-a0a3b7d079ed",
+          "trace_id": "70580444-04a3-496b-9c3c-ac9e49f0aba5",
+          "identifier": "bc2c9bf3-85b0-4623-96b9-e3c5c767c889"
+        }
+      ],
+      "exit_code": 0,
+      "fault": "configured",
+      "child_errors": [],
+      "history": false
+    }
+  ],
+  "model": "Qwen/Qwen3-14B",
+  "embedding": "BAAI/bge-m3",
+  "mysql": "8.0.46",
+  "isolated_mysql_database": "order_demo_core01_b4bf351e4c50",
+  "isolated_collection_prefix": "order_pref_04_f2b9efcb83114b11b9fcb9b5d18cc001_configured",
+  "milvus": "3.0.2",
+  "checks": {
+    "configured_cli_stops_on_mem0_init_error": true,
+    "configured_cli_uses_isolated_store": true,
+    "configured_cli_activates": true,
+    "configured_cli_uses_default_after_recall_error": true,
+    "configured_cli_recalls_across_processes": true,
+    "configured_cli_deletes": true,
+    "configured_cli_asks_confirmation": true,
+    "configured_cli_confirms": true,
+    "configured_cli_uses_confirmed_preference": true,
+    "configured_cli_uses_explicit_user_reference": true
+  },
+  "isolated_mem0_removed": true,
+  "isolated_mysql_removed": true
+}
