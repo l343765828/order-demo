@@ -19,6 +19,7 @@ def main() -> None:
     parser.add_argument("--config", type=Path, help="应用配置文件路径")
     parser.add_argument("command", type=DemoDataCommand, choices=tuple(DemoDataCommand))
     args = parser.parse_args()
+    # 清空演示数据前须通过独立配置文件明确目标。
     if (
         # 本次管理操作将清空演示数据。
         args.command is DemoDataCommand.RESET
@@ -32,9 +33,15 @@ def main() -> None:
 
     # endregion
 
-    # region 执行管理命令并报告结果
+    # region 加载配置并报告缺失或无效的字段
     try:
         mysql = load_config(args.config).mysql
+    except ValueError as exc:
+        parser.exit(1, f"{exc}\n")
+    # endregion
+
+    # region 执行管理命令并报告结果
+    try:
         match args.command:
 
             # region init 使用独立管理连接补齐数据库结构

@@ -151,14 +151,21 @@ class TaskObservation(StrictModel):
 
         # region 观察须恰有一种工具结果，退款政策依据只可附于政策观察
         if (self.order_result is None) == (self.policy_result is None):
+
+            # region 拒绝两种回执同时存在或同时缺失的观察
             raise ValueError("观察必须携带一种工具结果")
+            # endregion
+
+        # 订单观察没有政策检索回执，不能携带退款政策依据。
         if (
-            # 当前步骤的观察携带退款政策依据。
             self.policy_evidence is not None
-            # 当前观察没有相应的政策检索结果。
             and self.policy_result is None
         ):
+
+            # region 拒绝订单观察中的政策依据
             raise ValueError("订单观察不能携带政策证据")
+            # endregion
+
         return self
         # endregion
 

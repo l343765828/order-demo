@@ -5,21 +5,16 @@ from contextlib import contextmanager
 
 import pymysql
 from pymysql.connections import Connection
+from pymysql.cursors import Cursor
 
-from config import MySQLConfig, load_config
+from config import MySQLConfig
 from config.limits import ConnectionLimits
 
 
-# 从传入配置或默认 JSON 生成使用 UTC 的管理和 Checkpoint 连接参数。
-def connection_config(mysql: MySQLConfig | None = None):
+# 从调用方已读取的配置生成使用 UTC 的管理和检查点连接参数。
+def connection_config(mysql: MySQLConfig):
 
-    # region 读取连接配置并生成 PyMySQL 参数
-    if mysql is None:
-
-        # region 未指定连接配置时读取当前应用 JSON
-        mysql = load_config().mysql
-        # endregion
-
+    # region 将注入的配置转换为 PyMySQL 连接参数
     return dict(host=mysql.host, port=mysql.port, user=mysql.user, password=mysql.password,
                 charset=ConnectionLimits.MYSQL_CHARSET, connect_timeout=ConnectionLimits.MYSQL_CONNECT_SECONDS,
                 init_command=ConnectionLimits.MYSQL_UTC_INIT_COMMAND)
@@ -33,4 +28,14 @@ def mysql_connection(database: str | None, **options) -> Iterator[Connection]:
     # region 按指定库名连接或由管理命令在连接后选库，退出时释放资源
     with pymysql.connect(database=database, autocommit=True, **options) as connection:
         yield connection
+    # endregion
+
+
+# 在调用方管理的连接上执行已展开的项目内置 DDL 脚本。
+def execute_mysql_schema(cursor: Cursor, schema: str) -> None:
+
+    # region 依次执行脚本中的独立语句，忽略末尾分隔符后的空白
+    for statement in schema.split(";"):
+        if statement.strip():
+            cursor.execute(statement)
     # endregion

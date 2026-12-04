@@ -30,7 +30,7 @@ from config.demo import CONSUMER_ID, DemoPolicy
 from order_mysql_fixture import isolated_order_preferences
 from implementations.policy.backend import PolicyBackend
 from implementations.policy.catalog import MySQLPolicyCatalog
-from implementations.policy.source import SOURCE_PATH, parse_policy, read_policy_document
+from implementations.policy.source import SOURCE_PATH, read_policy_document
 from utils.database import create_mysql_engine
 from utils.mysql import connection_config
 from model.orders.query import OrderQueryResult
@@ -572,8 +572,13 @@ def check_business(config, cursor, log, record, *, version=DemoPolicy.BASELINE_V
         if order in ('DEMO-1002', 'DEMO-1004'):
             assert '退款办理已拒绝' in turn['reply'] and '未提交退款' in turn['reply']
             assert searches and all(e['mode'] == 'formal' and e['pid'] != turn['events'][0]['pid'] for e in searches)
-            [evidence] = [e['evidence'] for e in turn['events']
-                          if e['event'] == 'policy_evidence' and e['evidence']['status'] == 'sufficient']
+            verified = [e['evidence'] for e in turn['events']
+                        if e['event'] == 'policy_evidence' and e['evidence']['status'] == 'sufficient']
+            if len(verified) != 1:
+                record({'case': 'order_guard_policy_evidence_mismatch', **turn, 'mcp': searches,
+                        'policy_retrieval': retrieved, 'refund_write_calls': 0, 'database': before})
+                raise AssertionError(f'{order}: expected one sufficient policy receipt, got {len(verified)}')
+            evidence, = verified
             citation = assert_exact_policy_citation(evidence, retrieved, version)
             assert expected in citation['excerpt'] and citation['excerpt'] in turn['reply']
             assert f"{version} 版 {citation['clause_id']}" in turn['reply']
@@ -965,7 +970,10 @@ def check_explicit_policy(config, cursor, log, record, policy_version, *, smoke=
         if mode is None:
             assert not searches
         else:
-            assert 1 <= len(searches) <= 2 and searches[0]['mode'] == mode
+            if not (1 <= len(searches) <= 2 and searches[0]['mode'] == mode):
+                record({'case': f'{case}_search_mismatch', **turn, 'mcp': related,
+                        'expected_mode': mode, 'refund_writes': len(writes), 'new_refunds': len(refunds) - len(old_refunds)})
+                raise AssertionError(f'{case}: expected {mode} consultation; observed {[e["mode"] for e in searches]}')
             if len(searches) == 2:
                 assert searches[1]['mode'] == 'formal'
                 assert searches[1]['requested_catalog_revision'] == searches[0]['catalog_revision']
@@ -1041,7 +1049,7 @@ def main():
     use_config(args.config)
     settings = json.loads(args.config.read_text(encoding='utf-8'))
     namespace = 'order_demo_r07_' + uuid4().hex[:12]
-    mysql_options = connection_config()
+    mysql_options = connection_config(load_config(args.config).mysql)
     utc_sql = mysql_options.pop('init_command')
     with ExitStack() as resources, tempfile.TemporaryDirectory(prefix='issue07-test-') as folder, pymysql.connect(
         autocommit=True, **mysql_options,
@@ -1095,7 +1103,8 @@ def main():
             source, policy_version = CUTOVER_SOURCE, CUTOVER_VERSION
             if renumbered:
                 original = SOURCE_PATH.read_text(encoding='utf-8')
-                baseline = next(item.text.split('\n', 1)[1] for item in parse_policy(original) if item.clause_id == 'RF-003')
+                document = read_policy_document(original, version=DemoPolicy.BASELINE_VERSION)
+                baseline = next(item.text.split('\n', 1)[1] for item in document.entries if item.clause_id == 'RF-003')
                 source, policy_version = path / 'renumbered-policy.md', '2.0'
                 source.write_text(original.replace('版本：1.0', '版本：2.0').replace('RF-003', RENAMED_CLAUSE)
                                   .replace(baseline.split('。', 1)[0] + '。', RENAMED_TEXT), encoding='utf-8')

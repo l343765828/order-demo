@@ -38,6 +38,8 @@ def test_loads_complete_model_config(settings, config_file, monkeypatch):
     monkeypatch.setenv("POLICY_MILVUS_URI", "http://wrong:1")
     config = load_config(config_file(settings))
     assert config.policy.milvus_uri == "http://db:19530"
+    assert config.mysql.database == config.policy.catalog_database == "order_demo"
+    assert config.policy.milvus_collection == "order_demo_refund_policy"
     assert (config.qwen.base_url, config.qwen.model, config.qwen.max_completion_tokens, config.qwen.timeout) == (
         "http://qwen.test:8000/v1", "qwen-test", 123, 42,
     )
@@ -56,6 +58,36 @@ def test_shipped_config_includes_all_three_models():
     assert config.reranker is not None
     assert config.order_preference_collection_prefix == "order_demo_order_response_v1"
     assert config.executors["memory"].max_workers == 1
+    shipped = json.loads(DEFAULT_PATH.read_text(encoding="utf-8"))
+    assert shipped["mysql"]["database"] == config.mysql.database
+    assert shipped["policy"]["catalog_database"] == config.policy.catalog_database
+    assert shipped["policy"]["milvus_collection"] == config.policy.milvus_collection
+
+
+@pytest.mark.parametrize("section,field,value", [
+    ("mcp", "url", "invalid-url"),
+    ("mcp", "port", 65536),
+    ("mysql", "host", "  "),
+    ("mysql", "database", "  "),
+    ("mysql", "database", "a" * 65),
+    ("policy", "catalog_database", "db "),
+    ("policy", "milvus_collection", "my collection"),
+])
+def test_cli_reports_invalid_connection_field_before_opening_mysql(
+    settings, config_file, monkeypatch, capsys, section, field, value,
+):
+    import cli
+
+    settings[section][field] = value
+    path = config_file(settings)
+    monkeypatch.setattr(sys, "argv", ["cli.py", "--message", "查一下 DEMO-1001"])
+    monkeypatch.setattr(cli, "load_config", lambda **kwargs: load_config(path, **kwargs))
+    mysql = Mock(side_effect=AssertionError("不应尝试连接 MySQL"))
+    monkeypatch.setattr(cli, "open_mysql_checkpointer", mysql)
+
+    assert cli.main() == 1
+    assert f"{section}.{field}" in capsys.readouterr().err
+    mysql.assert_not_called()
 
 
 def test_loads_config_for_commands_without_dialogue(settings, config_file):
@@ -74,7 +106,8 @@ def test_invalid_preference_collection_prefix_reports_the_field(settings, config
         load_config(config_file(settings))
 
 
-@pytest.mark.parametrize("uri", ["http://", "db", "http://db:65536"])
+@pytest.mark.parametrize("uri", ["http://", "db", "http://db:65536", "http://some db:19530",
+                                 "http://db:\t19530"])
 def test_dialogue_config_rejects_invalid_milvus_address(settings, config_file, uri):
     settings["policy"]["milvus_uri"] = uri
     with pytest.raises(ValueError, match=r"policy\.milvus_uri"):
@@ -159,9 +192,11 @@ def test_dialogue_cli_releases_dependencies_if_memory_pool_cannot_start(
 
     engine = Mock()
     engine.dispose.side_effect = lambda: closed.append("engine")
+    lock_engine = Mock()
+    lock_engine.dispose.side_effect = lambda: closed.append("lock_engine")
     monkeypatch.setattr(cli, "open_mysql_checkpointer", lambda *_args, **_kwargs: resource("checkpoint"))
     monkeypatch.setattr(cli, "open_order_preference_store", lambda _: resource("mem0"))
-    monkeypatch.setattr(cli, "create_mysql_engine", lambda _: engine)
+    monkeypatch.setattr(cli, "create_mysql_engine", lambda _, **kwargs: lock_engine if kwargs else engine)
     monkeypatch.setattr(managed_executors, "ThreadPoolExecutor", Mock(side_effect=RuntimeError("fixture")))
     run = Mock(return_value=0)
     monkeypatch.setattr(cli, "run_cli", run)
@@ -171,7 +206,7 @@ def test_dialogue_cli_releases_dependencies_if_memory_pool_cannot_start(
     assert "无法启动线程池 memory" in result.err
     assert not result.out
     run.assert_not_called()
-    assert closed == ["mem0", "engine", "checkpoint"]
+    assert closed == ["lock_engine", "mem0", "engine", "checkpoint"]
 
 
 @pytest.mark.parametrize("args", [[], ["--message", "查一下 DEMO-1001"]])

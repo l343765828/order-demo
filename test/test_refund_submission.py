@@ -1,8 +1,13 @@
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
+from pydantic import ValidationError
+from pymysql.constants import ER
+from pymysql.err import IntegrityError as MySQLIntegrityError
+from sqlalchemy.exc import IntegrityError
 
+from implementations.refund.dispatches import MySQLRefundDispatchService
 from implementations.refund import execution
 from implementations.refund.intent import resolve_intent
 from implementations.refund.reply import refund_reply
@@ -12,10 +17,45 @@ from model.policy.evidence import EligibilityExtraction
 from model.policy.search import PolicySearchResult
 from model.refund.flow import ExchangeMessage, OrderFlowNode, OrderState, OrderToolEvent, OrderTurn, PolicyToolEvent
 from model.refund.intent import IntentDecision
-from model.refund.submission import AuthorizedRefundIntent, PreparedRefund, RefundReceipt, RefundResult, RefundTurnSource
+from model.refund.submission import (
+    AuthorizedRefundIntent, PreparedRefund, RefundLookupResult, RefundReceipt, RefundResult, RefundTurnSource,
+)
 from model.refund.status import ConversationIntent, RefundOutcome, RefundReason
 from utils.checkpoint import thread_config
 from workflows.refund import build_graph, run_refund_turn
+
+
+@pytest.mark.parametrize('contract,payload', [
+    (RefundLookupResult, {'status': 'found'}),
+    (RefundResult, {'status': 'simulated_succeeded'}),
+    (RefundResult, {'status': 'failed'}),
+])
+def test_mcp_refund_receipt_applies_state_contract(contract, payload):
+    with pytest.raises(ValidationError):
+        contract.from_mcp(payload)
+
+
+@pytest.mark.parametrize('code', [ER.DUP_ENTRY, ER.NO_REFERENCED_ROW_2])
+def test_reserve_dispatch_distinguishes_duplicate_from_integrity_failure(monkeypatch, code):
+    from repositories import dispatch_repository
+
+    engine = Mock()
+    error = IntegrityError('insert dispatch', {}, MySQLIntegrityError(code, 'fixture failure'))
+    transaction = engine.begin.return_value = MagicMock()
+    insert = Mock(side_effect=error)
+    monkeypatch.setattr(dispatch_repository, 'insert_dispatch', insert)
+    authorization = AuthorizedRefundIntent(consumer_id='consumer', session_id='session', source_message_sequence=1,
+                                           order_id='DEMO-1001')
+    prepared = PreparedRefund(trace_id='trace', idempotency_key='key', authorization=authorization)
+    reserve = MySQLRefundDispatchService(engine).reserve_dispatch
+
+    if code == ER.DUP_ENTRY:
+        assert reserve(prepared) is False
+    else:
+        with pytest.raises(IntegrityError) as captured:
+            reserve(prepared)
+        assert captured.value is error
+    assert transaction.__exit__.call_args.args[1] is error
 
 
 @pytest.mark.parametrize('scenario', ['eligibility', 'submit', 'independent_policy_question', 'independent_policy_cited',

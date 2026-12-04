@@ -5,9 +5,11 @@ from contextlib import contextmanager
 from typing import Final
 
 from sqlalchemy import Connection, text
+from sqlalchemy.exc import SQLAlchemyError
 
 _ACQUIRE_LOCK: Final = text("SELECT GET_LOCK(:name, :wait_seconds)")
 _RELEASE_LOCK: Final = text("SELECT RELEASE_LOCK(:name)")
+_LOCK_CONFIRMED: Final = 1  # MySQL 确认当前连接取得或释放了命名锁。
 
 
 # 借用调用方的连接持锁，等待秒数由调用方指定，返回是否取得锁。
@@ -17,7 +19,14 @@ def mysql_named_lock(connection: Connection, *, name: str, wait_seconds: int) ->
     # region 在短事务内加锁，未能确认加锁结果时丢弃连接
     try:
         with connection.begin():
-            acquired = connection.execute(_ACQUIRE_LOCK, {"name": name, "wait_seconds": wait_seconds}).scalar_one() == 1
+            result = connection.execute(_ACQUIRE_LOCK, {"name": name, "wait_seconds": wait_seconds}).scalar_one()
+            if result is None:
+
+                # region MySQL 报告锁操作失败时中止当前操作
+                raise SQLAlchemyError("MySQL 获取命名锁失败")
+                # endregion
+
+            acquired = result == _LOCK_CONFIRMED
     except BaseException:
 
         # region 无法获知加锁结果时丢弃物理连接并传播异常
@@ -31,6 +40,7 @@ def mysql_named_lock(connection: Connection, *, name: str, wait_seconds: int) ->
     try:
         yield acquired
     finally:
+        # 只在原物理连接仍持有本次取得的锁时解锁。
         if (
             # 本次已经取得命名锁。
             acquired
@@ -42,7 +52,7 @@ def mysql_named_lock(connection: Connection, *, name: str, wait_seconds: int) ->
             released = False
             try:
                 with connection.begin():
-                    confirmed = connection.execute(_RELEASE_LOCK, {"name": name}).scalar_one() == 1
+                    confirmed = connection.execute(_RELEASE_LOCK, {"name": name}).scalar_one() == _LOCK_CONFIRMED
                 released = confirmed
             finally:
                 if not released:

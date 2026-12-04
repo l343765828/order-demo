@@ -23,7 +23,7 @@ class OrderPreferenceLimits:
     COLLECTION_PREFIX_PATTERN: Final = r"[A-Za-z_][A-Za-z0-9_]{0,95}"  # 为候选和生效集合后缀保留名称空间。
     CANDIDATE_COLLECTION_SUFFIX: Final = "_candidates"  # 尚未通过应用核对的独立集合。
     ACTIVE_COLLECTION_SUFFIX: Final = "_active"  # 存放当前生效值与删除顺序的独立集合。
-    STRONG_CONSISTENCY: Final = "Strong"  # Mem0 读回始终取最新可见的权威记录。
+    MILVUS_METRIC: Final = "COSINE"  # 对偏好文本做语义召回时使用余弦相似度。
     TIMED_MILVUS_PROVIDER: Final = "order_demo_timed_milvus"  # Mem0 SDK 的项目专用向量适配器标识。
 
 
@@ -37,10 +37,14 @@ class RefundLimits:
     MAX_STEP_ID_CHARS: Final[int] = 64  # 调查步骤编号的字符上限。
     MAX_DECISION_TEXT_CHARS: Final[int] = 160  # 步骤完成条件和重规划原因的字符上限。
     MAX_INVESTIGATION_STEPS: Final[int] = 2  # 单次计划中的调查步骤上限。
+    TOOL_CALLS_PER_STEP: Final[int] = 1  # 每个调查步骤最多发送一次只读工具请求。
+    SUBAGENT_RECURSION_LIMIT: Final[int] = 20  # 调查执行器最多执行的图超步数。
+    DEEPAGENT_TASK_TOOL: Final[str] = "task"  # DeepAgents 原生子任务委派工具。
 
 
 # 统一外部连接和工具调用的超时。
 class ConnectionLimits:
+    TCP_MAX_PORT: Final[int] = 65535  # 可配置的 TCP 服务端口上限。
     MCP_TOKEN_MIN_CHARS: Final[int] = 32  # MCP 读取及执行凭据的最小字符数。
     REFUND_CALL_SECONDS: Final[int] = 15  # 固定退款读写工具单次调用超时秒数。
     MYSQL_CONNECT_SECONDS: Final[int] = 5  # MySQL 连接超时秒数。
@@ -52,8 +56,12 @@ class ConnectionLimits:
     MYSQL_POOL_RECYCLE_SECONDS: Final[int] = 1800  # 重新借用连接时允许的最长连接存续秒数。
     MYSQL_CONVERSATION_LOCK_WAIT_SECONDS: Final[int] = 0  # 同一会话已被占用时立即拒绝。
     MYSQL_ORDER_PREFERENCE_LOCK_WAIT_SECONDS: Final[int] = 15  # 给并发偏好发布等待消费者锁的时间。
+    MYSQL_ORDER_PREFERENCE_LOCK_READ_SECONDS: Final[int] = (
+        MYSQL_ORDER_PREFERENCE_LOCK_WAIT_SECONDS + MYSQL_READ_SECONDS
+    )  # 偏好锁等待结束后仍留出普通数据库响应的读取时间。
     MYSQL_POLICY_LOCK_WAIT_SECONDS: Final[int] = 0  # 同一文档版本已在发布时立即拒绝。
     MYSQL_CHARSET: Final[str] = "utf8mb4"  # MySQL 连线使用的 UTF-8 字符集。
+    MYSQL_DATABASE_NAME_MAX_CHARS: Final[int] = 64  # MySQL 8.0 数据库标识符字符上限。
     MYSQL_DATABASE_COLLATION: Final[str] = "utf8mb4_0900_ai_ci"  # 演示库初始化使用的排序规则。
     MYSQL_UTC_INIT_COMMAND: Final[str] = "SET time_zone = '+00:00'"  # 新建 MySQL 会话时统一使用 UTC。
     MCP_HTTP_SECONDS: Final[int] = 90  # MCP HTTP 传输超时秒数。
@@ -61,6 +69,11 @@ class ConnectionLimits:
     POLICY_CALL_SECONDS: Final[int] = 60  # 政策调查工具调用超时秒数。
     POLICY_BOUND_TOOL_SECONDS: Final[int] = 90  # 独立政策工具调用超时秒数。
     ORDER_CALL_SECONDS: Final[int] = 8  # 查单会话和工具调用超时秒数。
+
+
+# 声明内网模型客户端不发送的 OpenAI 鉴权和租户请求头。
+class ModelHTTP:
+    OMITTED_OPENAI_HEADERS: Final = ("Authorization", "OpenAI-Organization", "OpenAI-Project")
 
 
 # MCP 调用中 Host 和服务端用于关联业务事件的协议字段。
@@ -78,6 +91,7 @@ class RefundTables:
     MESSAGES: Final = "conversation_messages"  # 授权来源原文。
     SUMMARIES: Final = "conversation_summaries"  # 按退款会话保存的历史摘要。
     ORDER_PREFERENCE_FOLLOW_UPS: Final = "conversation_preference_follow_ups"  # 与助手原文绑定的会话待办。
+    CONSUMER_PREFERENCES: Final = "consumer_preferences"  # 演示重置及隔离验证所用的旧版偏好表。
 
 
 # LangGraph MySQL Saver 保存本退款流程快照和相关通道的表名。
@@ -89,6 +103,8 @@ class RefundCheckpointTables:
 
 # 声明退款会话持久化使用的固定标识。
 class ConversationStorage:
+    MAX_SUMMARY_REVISION: Final[int] = (1 << 32) - 1  # 摘要版本列使用 MySQL 无符号 INT。
+    MAX_MESSAGE_SEQUENCE: Final[int] = (1 << 64) - 1  # 会话消息序号列使用 MySQL 无符号 BIGINT。
     LOCK_PREFIX: Final[str] = "order_demo:conversation:"  # 拼接会话 UUID，保持原 MySQL 命名锁。
     ORDER_PREFERENCE_LOCK_PREFIX: Final[str] = "order_demo:pref:"  # 稳定串行化同一消费者的 Mem0 写入。
     ORDER_PREFERENCE_LOCK_DIGEST_CHARS: Final[int] = 32  # 兼容 MySQL 命名锁的长度上限。
@@ -104,13 +120,17 @@ class PolicyCatalogTables:
 # 统一政策向量存储和检索使用的集合名称与约束。
 class PolicyLimits:
     MILVUS_COLLECTION_NAME: Final[str] = 'order_demo_refund_policy'  # 退款政策在 Milvus 中的专用集合。
-    CATALOG_DATABASE: Final[str] = 'order_demo'  # 政策目录所在的演示数据库。
     CATALOG_REVISION_MAX: Final[int] = (1 << 64) - 1  # MySQL 目录修订字段可保存的最大无符号整数。
     PUBLISHER_MAX_CHARS: Final[int] = 128  # 发布者标识的字符上限。
     READBACK_BATCH_SIZE: Final[int] = 128  # 强一致回读时 Milvus 每批条数。
+    EXISTS_PROBE_ROWS: Final[int] = 1  # 存在性查询最多读取一个主键。
+    CHUNK_FIELD: Final = "chunk_id"  # 向量条目的稳定主键。
+    VECTOR_FIELD: Final = "embedding"  # 用于召回的归一化向量字段。
+    INDEX_TYPE: Final = "FLAT"  # 政策发布使用的精确向量索引。
+    INDEX_METRIC: Final = "IP"  # 采用归一化向量内积比较政策条目。
     # 政策字段在 Milvus 中允许的最大 UTF-8 字节数。
     FIELD_BYTES: Final[dict[str, int]] = {
-        'chunk_id': 64, 'document_id': 64, 'title': 256, 'version': 32,
+        CHUNK_FIELD: 64, 'document_id': 64, 'title': 256, 'version': 32,
         'clause_id': 32, 'entry_type': 16, 'text': 4096,
     }
     VECTOR_DIMENSIONS: Final[int] = 1024  # 政策向量的维度。
@@ -128,6 +148,13 @@ class PolicyLimits:
     MILVUS_CONNECT_TIMEOUT_SECONDS: Final[int] = 10  # 连接 Milvus 的超时秒数。
     MILVUS_SEARCH_TIMEOUT_SECONDS: Final[int] = 15  # Milvus 检索的超时秒数。
     MILVUS_WRITE_TIMEOUT_SECONDS: Final[int] = 30  # Milvus 建表及写入的超时秒数。
+
+
+# 声明 Milvus 业务集合共用的命名规范和一致性标识。
+class MilvusSettings:
+    COLLECTION_NAME_MAX_CHARS: Final[int] = 255  # 标准部署的集合名字符上限。
+    COLLECTION_NAME_PATTERN: Final = r"^[A-Za-z_][A-Za-z0-9_]*$"
+    STRONG_CONSISTENCY: Final = "Strong"  # 读取最新可见的政策索引和偏好权威记录。
 
 
 # 统一长期偏好表使用的字段长度。

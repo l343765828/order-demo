@@ -6,7 +6,7 @@ import pytest
 
 from implementations.policy.publish import publish_policy
 from implementations.policy.source import SOURCE_PATH, read_policy_document
-from mcp_service.policy.search import search_policy
+from implementations.policy.search import search_policy
 from model.policy.catalog import (
     PolicyRelease, PolicySnapshot, PolicyVersion, PolicyWriteState, PublicationStatus, QualificationConfirmation,
 )

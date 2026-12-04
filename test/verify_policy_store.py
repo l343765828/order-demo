@@ -5,7 +5,7 @@ import argparse
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from implementations.policy.source import parse_policy
+from implementations.policy.source import read_policy_document
 from implementations.policy.backend import PolicyBackend
 from config import load_config
 from config.demo import DemoPolicy
@@ -26,7 +26,7 @@ def main():
         assert sum(row['entry_type'] == 'policy' for row in rows) == 14
         assert sum(row['entry_type'] == 'faq' for row in rows) == 7
         source = Path(__file__).resolve().parents[1] / 'policy' / 'refund-policy.md'
-        entries = parse_policy(source.read_text(encoding='utf-8'))
+        entries = read_policy_document(source.read_text(encoding='utf-8'), version=DemoPolicy.BASELINE_VERSION).entries
         expected = {entry.chunk_id: entry.model_dump() for entry in entries}
         assert all({k: row[k] for k in expected[row['chunk_id']]} == expected[row['chunk_id']] for row in rows)
         assert all(len(row['embedding']) == 1024 and all(math.isfinite(v) for v in row['embedding'])

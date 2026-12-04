@@ -15,7 +15,8 @@ from interfaces.refund.order_preference import (
 )
 from model.refund.flow import ExchangeMessage
 from model.refund.order_preference import (
-    ActiveOrderPreference, Mem0OrderPreferenceRecord, OrderPreferencePublication, OrderPreferenceState,
+    ActiveOrderPreference, Mem0CurrentOrderPreference, Mem0OrderPreferenceRecord, OrderPreferencePublication,
+    OrderPreferenceState,
 )
 from utils.mem0_client import open_mem0_client
 
@@ -30,6 +31,17 @@ _EXTRACT_INSTRUCTIONS = (
 )
 _DELETED_TEXT: Final = "订单状态答复顺序偏好已删除"
 _EMPTY_TEXT: Final = "尚无已生效的订单状态答复顺序偏好"
+
+
+# 校验通过 SDK 当前值过滤取得的原始记录，并核对受信任的消费者归属。
+def _read_current_record(row: object, consumer_id: str) -> Mem0CurrentOrderPreference:
+
+    # region 只接受契约完整且属于本次消费者的权威记录
+    record = Mem0CurrentOrderPreference.model_validate(row)
+    if record.consumer_id != consumer_id:
+        raise OrderPreferenceStorageError("订单偏好记录与请求消费者不匹配")
+    return record
+    # endregion
 
 
 # 为订单助手组装候选与生效 Mem0 客户端，历史 SQLite 随进程释放。
@@ -107,6 +119,7 @@ class Mem0OrderPreferences(OrderPreferenceStore):
             return revision != current.revision
             # endregion
 
+        # 授权顺序早于最新登记值或旧格式的生效修订时，从提取前拦截旧任务。
         if revision < (current.latest_authorization or current.revision or ""):
 
             # region 已有更新的授权，从提取之前丢弃较早任务
@@ -123,10 +136,9 @@ class Mem0OrderPreferences(OrderPreferenceStore):
 
         # region 从 Mem0 读取当前值并转换为面向消费者的字段
         current = self._current(consumer_id)
+        # 只有权威记录存在且已生效时才展示该偏好。
         if (
-            # 权威记录存在。
             current is not None
-            # 权威记录仍处于生效状态。
             and current.state is OrderPreferenceState.ACTIVE
         ):
 
@@ -145,14 +157,12 @@ class Mem0OrderPreferences(OrderPreferenceStore):
         # endregion
 
     # 从闭环的权威作用域读出本人唯一当前记录，内含已删除位置。
-    def _current(self, consumer_id: str) -> Mem0OrderPreferenceRecord | None:
+    def _current(self, consumer_id: str) -> Mem0CurrentOrderPreference | None:
 
         # region 核对 Mem0 返回的归属与发布标记，待确认项不能成为当前值
         try:
             rows = self._active.get_all(filters={"user_id": consumer_id, OrderPreferenceLimits.CURRENT_METADATA: True})["results"]
-            records = (Mem0OrderPreferenceRecord.model_validate(row) for row in rows)
-            current = [record for record in records if record.consumer_id == consumer_id and record.current
-                       and record.state is not None]
+            current = [_read_current_record(row, consumer_id) for row in rows]
             if len(current) > 1:
 
                 # region 遇到不一致的历史权威记录时暂停变更
@@ -160,10 +170,12 @@ class Mem0OrderPreferences(OrderPreferenceStore):
                 # endregion
 
             return current[0] if current else None
-        except Exception:
+        except OrderPreferenceStorageError:
+            raise
+        except Exception as exc:
 
             # region 将外部读失败转换成应用的存储错误
-            raise OrderPreferenceStorageError("当前订单偏好读取失败") from None
+            raise OrderPreferenceStorageError(f"当前订单偏好读取失败（{type(exc).__name__}）") from None
             # endregion
 
         # endregion
@@ -179,10 +191,9 @@ class Mem0OrderPreferences(OrderPreferenceStore):
             return self._add(consumer_id, contents, state, revision=revision)
             # endregion
 
+        # 授权早于已受理的请求或未超过已提交的修订时，跳过旧任务或重放。
         if (
-            # 本次授权早于已受理的授权，包括尚未完成或发布失败的较新请求。
             revision < (current.latest_authorization or "")
-            # 本次授权已提交或早于生效记录的授权。
             or revision <= (current.revision or "")
         ):
 
@@ -216,11 +227,10 @@ class Mem0OrderPreferences(OrderPreferenceStore):
         # endregion
 
     # 更新一条 Mem0 记录的文字和权威标记，回执丢失时直接回读核验。
-    def _mark(self, consumer_id: str, identifier: str, contents: str, state: OrderPreferenceState | None,
+    def _mark(self, consumer_id: str, identifier: str, contents: str, state: OrderPreferenceState,
               revision: str | None, *, authorization: str, replace: bool) -> None:
 
         # region 标记为已生效，回执丢失时核对权威记录的实际状态
-        assert state is not None
         publication = OrderPreferencePublication(state=state, current=True, revision=revision,
                                                  latest_authorization=authorization)
         try:
@@ -238,6 +248,7 @@ class Mem0OrderPreferences(OrderPreferenceStore):
                 raise OrderPreferencePublicationUnconfirmed("无法核对偏好发布结果") from None
                 # endregion
 
+            # 读回的权威记录须匹配本人、目标状态、当前标志、正文及本次授权顺序。
             if (
                 # 权威记录存在。
                 stored is not None
@@ -270,10 +281,12 @@ class Mem0OrderPreferences(OrderPreferenceStore):
                                                           key: OrderPreferenceState.ACTIVE.value,
                                                           OrderPreferenceLimits.CURRENT_METADATA: True},
                                        top_k=OrderPreferenceLimits.SEARCH_RESULTS)["results"]
-            records = (Mem0OrderPreferenceRecord.model_validate(row) for row in rows)
-            return [ActiveOrderPreference(identifier=record.identifier, text=record.text)
-                    for record in records if record.consumer_id == consumer_id
-                    and record.current and record.state is OrderPreferenceState.ACTIVE]
-        except Exception:
-            raise OrderPreferenceStorageError("已生效偏好查询不可用") from None
+            records = [_read_current_record(row, consumer_id) for row in rows]
+            if any(record.state is not OrderPreferenceState.ACTIVE for record in records):
+                raise OrderPreferenceStorageError("订单偏好召回结果包含未生效记录")
+            return [ActiveOrderPreference(identifier=record.identifier, text=record.text) for record in records]
+        except OrderPreferenceStorageError:
+            raise
+        except Exception as exc:
+            raise OrderPreferenceStorageError(f"已生效偏好查询不可用（{type(exc).__name__}）") from None
         # endregion

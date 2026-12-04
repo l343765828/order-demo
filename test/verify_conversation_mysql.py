@@ -2,8 +2,11 @@
 
 import argparse
 from argparse import Namespace
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
+from threading import Event
+from time import monotonic, sleep
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -16,6 +19,7 @@ from sqlalchemy.exc import DBAPIError
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from config import load_config, use_config
 from config.demo import CONSUMER_ID
+from config.limits import ConnectionLimits
 from implementations.refund import conversations, host
 from implementations.refund.dispatches import MySQLRefundDispatchService
 from model.refund.flow import ExchangeMessage
@@ -54,6 +58,46 @@ def session(cursor, session_id):
 def assert_transaction_ended(connection):
     assert not connection.in_transaction()
     assert not connection.connection.driver_connection.server_status & SERVER_STATUS_IN_TRANS
+
+
+def check_preference_lock_wait(mysql):
+    holder_engine = create_mysql_engine(mysql)
+    contender_engine = create_mysql_engine(
+        mysql, read_timeout_seconds=ConnectionLimits.MYSQL_ORDER_PREFERENCE_LOCK_READ_SECONDS,
+    )
+    try:
+        holder = conversations.MySQLConversationService(holder_engine)
+        contender = conversations.MySQLConversationService(contender_engine)
+        ready = Event()
+
+        @event.listens_for(contender_engine, 'before_cursor_execute')
+        def observe_wait(_conn, _cursor, statement, _parameters, _context, _many):
+            if statement.startswith('SELECT GET_LOCK'):
+                ready.set()
+
+        def acquire(consumer):
+            with contender.order_preference_lock(consumer) as acquired:
+                return acquired
+
+        consumer = str(uuid4())
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with holder.order_preference_lock(consumer) as acquired:
+                assert acquired
+                pending = pool.submit(acquire, consumer)
+                assert ready.wait(timeout=5)
+                sleep(ConnectionLimits.MYSQL_READ_SECONDS + 2)
+            assert pending.result(timeout=5)
+
+            with holder.order_preference_lock(consumer) as acquired:
+                assert acquired
+                start = monotonic()
+                assert pool.submit(acquire, consumer).result(timeout=ConnectionLimits.MYSQL_ORDER_PREFERENCE_LOCK_READ_SECONDS) is False
+                assert monotonic() - start >= ConnectionLimits.MYSQL_ORDER_PREFERENCE_LOCK_WAIT_SECONDS - 0.25
+        assert acquire(consumer)
+        print('通过：偏好锁等待超过普通读取超时仍能取得锁；等待上限到达时返回正常争用；释放后可重新取得锁。', flush=True)
+    finally:
+        contender_engine.dispose()
+        holder_engine.dispose()
 
 
 def verify(config_path, cursor):
@@ -194,3 +238,4 @@ if __name__ == '__main__':
     parser.add_argument('--config', type=Path, required=True)
     with isolated_order_database(parser.parse_args().config) as (isolated_config, observers):
         verify(isolated_config, observers)
+        check_preference_lock_wait(load_config(isolated_config).mysql)

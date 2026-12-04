@@ -31,10 +31,9 @@ class IntentDecision(BusinessConversationDecision):
             case OrderIdExtractionStatus.EXTRACTED:
 
                 # region 明确提取必须同时提供非空编号和依据
+                # 任一字段缺失或只有空白时，明确提取结果无法提供有效凭据。
                 if (
-                    # 缺少本轮原样编号或编号为空白。
                     not (self.order_id or "").strip()
-                    # 缺少支持选单的原文依据或依据为空白。
                     or not (self.order_id_evidence or "").strip()
                 ):
 
@@ -47,10 +46,9 @@ class IntentDecision(BusinessConversationDecision):
             case OrderIdExtractionStatus.MISSING | OrderIdExtractionStatus.AMBIGUOUS:
 
                 # region 未选定订单时两个字段均为空
+                # 缺号或有歧义时仍提供编号或依据，会使选单状态自相矛盾。
                 if (
-                    # 缺号或目标不明时模型仍提供了订单号。
                     self.order_id is not None
-                    # 缺号或目标不明时模型仍提供了选单依据。
                     or self.order_id_evidence is not None
                 ):
 
@@ -63,14 +61,11 @@ class IntentDecision(BusinessConversationDecision):
         # endregion
 
         # region 只有原资格咨询的补号续接可以声明沿用原问题
+        # 声称接续补号但意图或查询目标并非指定订单的资格咨询时，拒绝续接。
         if (
-            # 模型判断本轮是在回应资格咨询的补号追问。
             self.continues_eligibility_question
-            # 模型给出的本轮意图或查询目标无法接续原资格咨询。
             and (
-                # 本轮意图并非指定订单咨询。
                 self.intent is not ConversationIntent.ORDER_QUESTION
-                # 本轮要查订单状态或没有指定资格目标。
                 or self.order_goal is not OrderGoal.ELIGIBILITY
             )
         ):

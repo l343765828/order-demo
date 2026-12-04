@@ -23,8 +23,11 @@ def test_agent_name_is_removed_and_unsupported_choices_fail():
 
 
 @pytest.mark.parametrize("use_async", [False, True])
-def test_qwen_sends_no_authorization_header(monkeypatch, use_async):
+def test_qwen_ignores_environment_proxy_and_authentication(monkeypatch, use_async):
     monkeypatch.setenv("OPENAI_API_KEY", "must-not-be-sent")
+    monkeypatch.setenv("OPENAI_PROXY", "http://proxy.invalid:9999")
+    monkeypatch.setenv("OPENAI_ORG_ID", "fixture-organization")
+    monkeypatch.setenv("OPENAI_PROJECT_ID", "fixture-project")
     settings = SETTINGS
 
     def respond(request):
@@ -33,6 +36,8 @@ def test_qwen_sends_no_authorization_header(monkeypatch, use_async):
         assert body["model"] == "qwen-fixture" and body["max_completion_tokens"] == 73
         assert request.extensions["timeout"]["read"] == 19
         assert "authorization" not in request.headers
+        assert "openai-organization" not in request.headers
+        assert "openai-project" not in request.headers
         assert request.headers["x-probe"] == "preserved"
         return httpx.Response(200, json={
             "id": "chat-probe", "object": "chat.completion", "created": 0, "model": settings.model,

@@ -3,15 +3,15 @@
 import argparse
 import sys
 from contextlib import ExitStack
-from enum import StrEnum
 from io import TextIOWrapper
+from typing import cast
 
 import pymysql
 from sqlalchemy.exc import SQLAlchemyError
 
 from config import load_config
 from config.demo import CONSUMER_ID
-from config.limits import ExecutorPool
+from config.limits import ConnectionLimits, ExecutorPool
 from implementations.refund.conversations import MySQLConversationService, SessionUnavailable
 from implementations.refund.decision import QwenDecider
 from implementations.refund.dispatches import MySQLRefundDispatchService
@@ -21,17 +21,13 @@ from implementations.refund.order_preference_tasks import BackgroundOrderPrefere
 from implementations.refund.order_preferences import OrderPreferences
 from interfaces.refund.order_preference import OrderPreferenceStorageError, OrderPreferenceStore
 from model.refund.order_preference import OrderPreferenceEvent
+from model.refund.status import HostEvent
 from utils import qwen_client
 from utils.checkpoint import open_mysql_checkpointer
 from utils.database import create_mysql_engine
 from utils.events import log_event
 from utils.managed_executors import ExecutorEvent, ExecutorManager
 from utils.mysql import connection_config
-
-
-# 记录 CLI 启动阶段的 Host 事件。
-class HostEvent(StrEnum):
-    UNAVAILABLE = "host_unavailable"  # 配置或业务存储不可用，对话没有启动。
 
 
 # 解析命令行参数，初始化存储并运行会话；返回进程退出码。
@@ -45,13 +41,16 @@ def main(*, order_preferences: OrderPreferenceStore | None = None) -> int:
     mode.add_argument("--history", action="store_true", help="读取原文与当前 checkpoint 状态")
     mode.add_argument("--init-checkpoints", action="store_true", help="显式初始化 checkpoint 表")
     args = parser.parse_args()
+    # 历史模式必须指定会话，普通对话仍可从新会话开始。
     if (
-        # 调用方请求查看会话历史。
         args.history
-        # 未指定要查看的会话编号。
         and not args.session
     ):
+
+        # region 查看历史未指定会话时报告命令用法错误
         parser.error("--history 需要 --session")
+        # endregion
+
     # endregion
 
     # region 连接 MySQL 前校验当前命令需要的运行配置
@@ -85,10 +84,9 @@ def main(*, order_preferences: OrderPreferenceStore | None = None) -> int:
             with ExitStack() as resources:
                 resources.callback(engine.dispose)
                 conversations = MySQLConversationService(engine)
+                # 对话模式在未注入隔离存储时必须初始化配置指定的 Mem0 存储。
                 if (
-                    # 当前命令将接收消费者消息。
                     require_order_preferences
-                    # 隔离验收入口未直接注入存储。
                     and order_preferences is None
                 ):
 
@@ -109,6 +107,14 @@ def main(*, order_preferences: OrderPreferenceStore | None = None) -> int:
                 http = resources.enter_context(qwen_client.open_qwen_http_client())
                 preferences = scheduler = None
                 if require_order_preferences:
+
+                    # region 为偏好命名锁使用可完整等待的独立连接池
+                    preference_lock_engine = create_mysql_engine(
+                        mysql, read_timeout_seconds=ConnectionLimits.MYSQL_ORDER_PREFERENCE_LOCK_READ_SECONDS,
+                    )
+                    resources.callback(preference_lock_engine.dispose)
+                    preference_locks = MySQLConversationService(preference_lock_engine)
+                    # endregion
 
                     # region 对话模式启动记忆池，启动失败时按反序释放资源
                     pool_name = ExecutorPool.MEMORY.value
@@ -133,9 +139,10 @@ def main(*, order_preferences: OrderPreferenceStore | None = None) -> int:
                 if require_order_preferences:
 
                     # region 将已组装的偏好服务和安排提取接口注入 Host
-                    assert order_preferences is not None
-                    preferences = OrderPreferences(order_preferences, QwenDecider(model, log_event), CONSUMER_ID,
-                                                   serialize=conversations.order_preference_lock)
+                    # 对话模式已注入存储，或已成功打开 Mem0 存储。
+                    store = cast(OrderPreferenceStore, order_preferences)
+                    preferences = OrderPreferences(store, QwenDecider(model, log_event), CONSUMER_ID,
+                                                   serialize=preference_locks.order_preference_lock)
                     scheduler = BackgroundOrderPreferenceScheduler(preferences.activate, pool.submit)
                     # endregion
 

@@ -2,14 +2,13 @@
 
 from typing import Final
 
-from pymysql.constants import ER
-from pymysql.err import IntegrityError as MySQLIntegrityError
 from sqlalchemy import Connection
 from sqlalchemy.exc import IntegrityError
 
 from config.limits import RefundTables
 from model.orders.query_row import OrderQueryRow
 from model.orders.record import OrderFacts, OrderRecord
+from utils.database import is_mysql_duplicate_key
 from utils.sql_loader import load_sql
 
 _GET_ORDER_SQL: Final = "orders/get_order.sql"
@@ -66,12 +65,7 @@ def insert_order(connection: Connection, *, order: OrderFacts) -> bool:
     except IntegrityError as exc:
 
         # region 订单表仅有订单主键唯一约束，重复键表示已有订单
-        if (
-            # 完整性异常来自当前使用的 MySQL 驱动。
-            isinstance(exc.orig, MySQLIntegrityError)
-            # MySQL 报告订单主键已经存在。
-            and exc.orig.args[0] == ER.DUP_ENTRY
-        ):
+        if is_mysql_duplicate_key(exc):
             return False
         # endregion
 

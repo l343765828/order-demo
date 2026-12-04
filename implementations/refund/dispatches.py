@@ -7,6 +7,7 @@ from interfaces.refund.storage import RefundDispatchService
 from model.refund.status import DispatchStatus, RefundOutcome
 from model.refund.submission import AuthorizedRefundIntent, PreparedRefund, RefundResult
 from repositories import dispatch_repository
+from utils.database import is_mysql_duplicate_key
 
 
 # 为 Host 管理退款提交记录的连接和短事务。
@@ -34,10 +35,12 @@ class MySQLRefundDispatchService(RefundDispatchService):
             with self._engine.begin() as connection:
                 inserted = dispatch_repository.insert_dispatch(connection, prepared=prepared, status=DispatchStatus.PENDING)
             return inserted
-        except IntegrityError:
+        except IntegrityError as exc:
 
             # region 同订单已有拦截或同键已保存时回滚并交给 Host 核对
-            return False
+            if is_mysql_duplicate_key(exc):
+                return False
+            raise
             # endregion
 
         # endregion

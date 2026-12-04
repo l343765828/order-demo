@@ -1,7 +1,9 @@
 """将核验过的订单事实转换为消费者回复。"""
 
+from typing import cast
+
 from model.orders.presentation import DEFAULT_ORDER_FACTS, OrderFact
-from model.orders.query import OrderQueryResult
+from model.orders.query import OrderDetails, OrderQueryResult
 from model.orders.status import OrderQueryStatus, PaymentStatus, RefundStatus, ShippingStatus
 
 UNAVAILABLE = "未找到可操作的订单。"
@@ -13,14 +15,24 @@ ORDER_QUERY_INCOMPLETE = "本轮未能完成订单查询，请稍后再试。"
 def order_reply(result: OrderQueryResult, *, priority: OrderFact | None = None) -> str:
 
     # region 订单不可操作时隐藏详情，查询失败时提示服务不可用
-    if result.status is OrderQueryStatus.UNAVAILABLE:
-        return UNAVAILABLE
-    if result.order is None:
-        return SERVICE_ERROR
+    match result.status:
+        case OrderQueryStatus.UNAVAILABLE:
+
+            # region 订单不存在或不可访问时隐藏详情
+            return UNAVAILABLE
+            # endregion
+
+        case OrderQueryStatus.FAILED:
+
+            # region 订单查询失败时提示服务暂时不可用
+            return SERVICE_ERROR
+            # endregion
+
     # endregion
 
     # region 取得本人订单详情时说明支付、发货、模拟退款状态和实付金额
-    order = result.order
+    # 查询结果模型保证找到时携带订单详情。
+    order = cast(OrderDetails, result.order)
     fields = {
         OrderFact.PAYMENT: "已支付" if order.payment_status is PaymentStatus.PAID else "未支付",
         OrderFact.REFUND: "有模拟退款记录" if order.refund_status is RefundStatus.REFUNDED else "无模拟退款记录",
@@ -34,15 +46,10 @@ def order_reply(result: OrderQueryResult, *, priority: OrderFact | None = None) 
         # endregion
 
     ordered = [fact for fact in DEFAULT_ORDER_FACTS if fact in fields and fact is not priority]
-    if (
-        # 本轮已有通过校验的优先项。
-        priority is not None
-        # 拟前置的字段确实出现在订单事实中。
-        and priority in fields
-    ):
+    if priority in fields:
 
         # region 按已核验的优先项前置，保留其余事实相对顺序
-        ordered.insert(0, priority)
+        ordered.insert(0, cast(OrderFact, priority))
         # endregion
 
     return f"订单 {order.order_id}：{'，'.join(fields[fact] for fact in ordered)}。"

@@ -9,7 +9,7 @@ from langchain_core.tools import tool
 from langchain_core.utils.function_calling import convert_to_openai_tool
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from utils.qwen_client import create_qwen_client
+from utils.qwen_client import create_qwen_client, open_qwen_http_client
 from config import load_config
 
 class ProbeResult(BaseModel):
@@ -24,8 +24,12 @@ def probe_echo(value: str) -> str:
 
 def main():
     settings = load_config().qwen
+    with open_qwen_http_client() as http:
+        verify(create_qwen_client(settings, http_client=http), settings)
+
+
+def verify(model, settings):
     endpoint = settings.base_url.rstrip("/")
-    model = create_qwen_client(settings)
     message = HumanMessage(content="Call probe_echo with value 'blue'.")
     first = model.bind_tools([probe_echo], tool_choice="auto").invoke([message])
     print("tool_calls:", first.tool_calls, flush=True)

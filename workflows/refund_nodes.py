@@ -1,6 +1,7 @@
 """协调退款调查节点对订单、退款意图和政策能力的调用。"""
 
 from collections.abc import Callable
+from typing import cast
 
 from config.limits import RefundLimits
 from implementations.orders.reply import ORDER_QUERY_INCOMPLETE, SERVICE_ERROR, order_reply
@@ -13,8 +14,9 @@ from implementations.refund.reply import refund_reply
 from interfaces.refund.decision import Decide
 from model.orders.query import OrderQueryResult
 from model.orders.status import OrderQueryStatus
-from model.policy.status import PolicyEntryType, PolicyEvidenceStatus, PolicySearchMode, PolicySearchStatus
+from model.policy.status import PolicyEntryType, PolicyEvent, PolicyEvidenceStatus, PolicySearchMode, PolicySearchStatus
 from model.refund.flow import (
+    ConversationDecision,
     InvestigationPlan,
     InvestigationStep,
     OrderFlowNode,
@@ -65,23 +67,24 @@ def create_investigation_nodes(
         result = resolve_intent(state.history, state.eligibility_question, decide, emit,
                                 status_number_required=status_number_required)
         authorization = None
+        # 意图解析只有取得明确决定后才会进入后续节点。
+        decision = cast(ConversationDecision, result.decision)
+        # 本轮有明确办理指令且无需追问时，才可以建立退款办理授权。
         if (
             # 目前没有需要先澄清的事项。
             result.reply is None
-            # 本轮意图识别明确请求办理。
-            and result.decision is not None
             # 资格咨询不会或不能生成办理授权。
-            and result.decision.intent is ConversationIntent.REFUND_REQUEST
+            and decision.intent is ConversationIntent.REFUND_REQUEST
         ):
 
             # region 仅关联当前已保存的真实消费者消息和唯一订单
             source = state.refund_source
-            order_id = result.decision.order_id
+            # 意图解析在办理目标缺失或不明确时已生成回复。
+            order_id = cast(str, decision.order_id)
+            # 入口具备可信原文和固定退款能力时才能关联本轮授权。
             if (
                 # 调用来自具备本轮可信输入的会话 Host。
                 source is not None
-                # 已核验本轮唯一指定的办理订单。
-                and order_id is not None
                 # 图已经配置固定退款能力。
                 and refund is not None
             ):
@@ -110,10 +113,8 @@ def create_investigation_nodes(
     # 生成政策计划或严格核对模型给出的单步查单计划。
     def plan(state: OrderState) -> OrderStateUpdate:
 
-        # region 缺少意图判断时停止规划，政策查询文本按检索契约截断
-        decision = state.decision
-        if decision is None:
-            raise ValueError("缺少意图判断")
+        # region 读取本轮已识别的意图，政策查询文本按检索契约截断
+        decision = cast(ConversationDecision, state.decision)
         question = state.question[:RefundLimits.MAX_POLICY_QUERY_CHARS]
         # endregion
 
@@ -127,22 +128,18 @@ def create_investigation_nodes(
             )])
             # endregion
 
+        # 指定订单的资格咨询或已有授权的办理均先查本人订单。
         elif (
-            # 已识别出指定订单。
-            decision.order_id is not None
-            # 消费者要核对退款资格或办理退款。
-            and (
-                # 当前路径仅解释资格。
-                decision.order_goal is OrderGoal.ELIGIBILITY
-                # 当前路径已取得明确的办理授权。
-                or state.refund_authorization is not None
-            )
+            # 当前路径仅解释资格。
+            decision.order_goal is OrderGoal.ELIGIBILITY
+            # 当前路径已取得明确的办理授权。
+            or state.refund_authorization is not None
         ):
 
             # region 指定订单的资格咨询和办理先取得本人订单事实
             investigation = InvestigationPlan(steps=[
                 InvestigationStep(step_id=HostStepId.ORDER.value, kind=InvestigationKind.INSPECT_ORDER,
-                                  order_id=decision.order_id, depends_on=[], completion="取得本人订单事实"),
+                                  order_id=cast(str, decision.order_id), depends_on=[], completion="取得本人订单事实"),
             ])
             # endregion
 
@@ -154,6 +151,7 @@ def create_investigation_nodes(
                 "步骤没有依赖（depends_on 为空数组），完成条件是取得该订单的查询结果。",
             )
             step = investigation.steps[0]
+            # 查单计划必须只有一个目标一致且无前置依赖的订单步骤。
             if (
                 # 普通查单计划没有恰好一个步骤。
                 len(investigation.steps) != 1
@@ -164,14 +162,14 @@ def create_investigation_nodes(
                 # 唯一的查单步骤声明了前置依赖。
                 or step.depends_on
             ):
-                emit("plan_rejected", plan=investigation.model_dump())
+                emit(InvestigationEvent.PLAN_REJECTED.value, plan=investigation.model_dump(mode="json"))
                 return OrderStateUpdate(reply=ORDER_QUERY_INCOMPLETE)
             # endregion
 
         # endregion
 
         # region 记录已接受的计划并写入流程状态
-        emit("plan", plan=investigation.model_dump())
+        emit(InvestigationEvent.PLAN.value, plan=investigation.model_dump(mode="json"))
         return OrderStateUpdate(plan=investigation)
         # endregion
 
@@ -182,9 +180,8 @@ def create_investigation_nodes(
     def current_step(state: OrderState) -> InvestigationStep | PolicyStep:
 
         # region 读取正在执行的计划步骤，政策补查替换查询并沿用目录版本
-        if state.plan is None:
-            raise ValueError("缺少调查计划")
-        step = state.plan.steps[state.step_index]
+        plan = cast(InvestigationPlan, state.plan)
+        step = plan.steps[state.step_index]
         if isinstance(step, PolicyStep):
 
             # region 政策步用当前查询和本轮首个目录版本执行
@@ -201,12 +198,13 @@ def create_investigation_nodes(
 
         # region 按当前步骤调用政策或查单工具并提交回执
         step = current_step(state)
-        emit("execute", step_id=step.step_id, tool_budget=1)
+        emit(InvestigationEvent.EXECUTE.value, step_id=step.step_id, tool_budget=RefundLimits.TOOL_CALLS_PER_STEP)
         event: OrderToolEvent | PolicyToolEvent | None
         if isinstance(step, PolicyStep):
             event = search(step, state.trace_id, policy_mode(state))
         else:
-            status_only = state.decision is not None and state.decision.order_goal is OrderGoal.STATUS
+            decision = cast(ConversationDecision, state.decision)
+            status_only = decision.order_goal is OrderGoal.STATUS
             query_order = (investigate_status or investigate) if status_only else investigate
             event = query_order(step, state.trace_id)
         return OrderStateUpdate(event=event)
@@ -241,6 +239,7 @@ def create_investigation_nodes(
 
         # region 政策步骤核对本轮查询和回执，区分检索失败与已收到候选结果
         if isinstance(step, PolicyStep):
+            # 没有当前轮次和查询对应的政策回执时，按政策不可核实处理。
             if (
                 # 当前政策检索步骤没有收到政策工具回执。
                 not isinstance(event, PolicyToolEvent)
@@ -249,16 +248,15 @@ def create_investigation_nodes(
                 # 工具实际查询的文本与当前步骤指定的文本不一致。
                 or event.query != step.query
             ):
-                emit("observation_rejected", step_id=step.step_id)
+                emit(InvestigationEvent.OBSERVATION_REJECTED.value, step_id=step.step_id)
                 return OrderStateUpdate(reply=policy_reply(state, emit))
             if event.result.status is PolicySearchStatus.OK:
 
-                # region 成功回执缺少目录修订或补查结果超出本轮范围时停止咨询
+                # region 补查修订或条目类型超出本轮范围时停止咨询
+                # 拒绝混用目录版本或把 FAQ 当作指定的正式条款。
                 if (
-                    # 成功回执没有可固定的目录修订号。
-                    event.result.catalog_revision is None
                     # 补查结果未沿用首次成功回执的修订。
-                    or (
+                    (
                         # 本轮步骤明确要求沿用首轮修订进行正式条款补查。
                         step.catalog_revision is not None
                         # 目录修订改变会混用不同版本快照。
@@ -272,7 +270,7 @@ def create_investigation_nodes(
                         and any(item.entry_type is not PolicyEntryType.POLICY for item in event.result.candidates)
                     )
                 ):
-                    emit("observation_rejected", step_id=step.step_id)
+                    emit(InvestigationEvent.OBSERVATION_REJECTED.value, step_id=step.step_id)
                     return OrderStateUpdate(reply=policy_reply(state, emit))
                 # endregion
 
@@ -283,11 +281,12 @@ def create_investigation_nodes(
                 ),
                 tool_event_id=event.event_id, policy_result=event.result,
             )
-            emit("observe", observation=observation.model_dump(mode="json"))
+            emit(InvestigationEvent.OBSERVE.value, observation=observation.model_dump(mode="json"))
             return OrderStateUpdate(observation=observation)
         # endregion
 
         # region 查单步骤核对订单和回执归属，区分查到、无可操作订单及服务失败
+        # 缺少本轮的查单回执，或回执与本次订单查询不符时，无法采用结果。
         if (
             # 当前查单步骤没有收到查单工具回执。
             not isinstance(event, OrderToolEvent)
@@ -303,7 +302,7 @@ def create_investigation_nodes(
                 and event.result.order.order_id != step.order_id
             )
         ):
-            emit("observation_rejected", step_id=step.step_id)
+            emit(InvestigationEvent.OBSERVATION_REJECTED.value, step_id=step.step_id)
             return OrderStateUpdate(reply=SERVICE_ERROR)
         statuses = {
             OrderQueryStatus.FOUND: ObservationStatus.COMPLETED,
@@ -314,7 +313,7 @@ def create_investigation_nodes(
             step_id=step.step_id, status=statuses[event.result.status],
             tool_event_id=event.event_id, order_result=event.result,
         )
-        emit("observe", observation=observation.model_dump(mode="json"))
+        emit(InvestigationEvent.OBSERVE.value, observation=observation.model_dump(mode="json"))
         return OrderStateUpdate(observation=observation, order_result=event.result)
         # endregion
 
@@ -325,12 +324,8 @@ def create_investigation_nodes(
     def explicit_policy_question(state: OrderState) -> str | None:
 
         # region 普通业务拒绝只用已确认的业务原因查询政策
-        if (
-            # 本轮还未识别出业务意图。
-            state.decision is None
-            # 本轮没有主动索要政策依据。
-            or state.decision.policy_request is None
-        ):
+        decision = cast(ConversationDecision, state.decision)
+        if decision.policy_request is None:
             return None
         # endregion
 
@@ -344,21 +339,15 @@ def create_investigation_nodes(
         refund_result: RefundResult | None = None, denial: bool = False,
     ) -> OrderStateUpdate:
 
-        # region 在本人订单调查后安排唯一的条款解释步骤
-        assert state.plan is not None
-        plan = state.plan
-        if len(plan.steps) == 1:
-
-            # region 尚未安排政策检索时按确认的资格结果追加
-            policy_step = PolicyStep(
-                step_id=HostStepId.POLICY.value, kind=InvestigationKind.RETRIEVE_POLICY,
-                query=eligibility_query(qualification, policy_question=None if denial else explicit_policy_question(state)),
-                depends_on=[HostStepId.ORDER.value],
-                completion="按已确认的退款资格查找适用条款",
-            )
-            plan = InvestigationPlan(steps=[*plan.steps, policy_step])
-            # endregion
-
+        # region 在唯一的本人订单步骤后追加条款解释步骤
+        order_plan = cast(InvestigationPlan, state.plan)
+        policy_step = PolicyStep(
+            step_id=HostStepId.POLICY.value, kind=InvestigationKind.RETRIEVE_POLICY,
+            query=eligibility_query(qualification, policy_question=None if denial else explicit_policy_question(state)),
+            depends_on=[HostStepId.ORDER.value],
+            completion="按已确认的退款资格查找适用条款",
+        )
+        plan = InvestigationPlan(steps=[*order_plan.steps, policy_step])
         # endregion
 
         # region 记录已确认的业务结果并推进到可恢复的政策步骤
@@ -380,15 +369,8 @@ def create_investigation_nodes(
     # 按真实观察继续、限次补查或结束，消费者回复只采用核验后的结果。
     def replan(state: OrderState) -> OrderStateUpdate:
 
-        # region 缺少观察或计划时停止重规划
-        if (
-            # 当前调查步骤缺少已核验的工具观察。
-            state.observation is None
-            # 当前会话轮次缺少退款调查计划。
-            or state.plan is None
-        ):
-            raise ValueError("缺少观察或调查计划")
-        observation = state.observation
+        # region 采用上一节点生成的已核验工具观察
+        observation = cast(TaskObservation, state.observation)
         # endregion
 
         # region 根据政策观察决定补查、答复或降级
@@ -403,8 +385,7 @@ def create_investigation_nodes(
             # endregion
 
             # region 核验政策候选并记录本轮证据
-            step = current_step(state)
-            assert isinstance(step, PolicyStep)
+            step = cast(PolicyStep, current_step(state))
             results = [*state.policy_results, observation.policy_result]
             qualification = state.denial_qualification or state.policy_qualification
             if qualification is not None:
@@ -430,10 +411,11 @@ def create_investigation_nodes(
 
             observation = observation.model_copy()
             observation.policy_evidence = evidence
-            emit("policy_evidence", evidence=evidence.model_dump(mode="json"))
+            emit(PolicyEvent.EVIDENCE.value, evidence=evidence.model_dump(mode="json"))
             # endregion
 
             # region 尚无答复且本轮未补查时仅补查一次正式条款
+            # 已给出补查文本且本轮尚无答复、也没有补查过时，才安排一次补查。
             if (
                 # 本轮已检索的政策依据还不足以给出答复。
                 reply is None
@@ -453,7 +435,8 @@ def create_investigation_nodes(
                 action=ReplanAction.FAIL if evidence.status is PolicyEvidenceStatus.CONFLICT or not reply
                 else ReplanAction.FINISH, reason=evidence.status.value,
             ).model_dump(mode="json"))
-            explicit = state.decision is not None and state.decision.policy_request is not None
+            business_decision = cast(ConversationDecision, state.decision)
+            explicit = business_decision.policy_request is not None
             fallback = POLICY_UNAVAILABLE if qualification is not None or explicit else NO_EVIDENCE
             return OrderStateUpdate(reply=reply or policy_reply(state, emit, fallback), observation=observation,
                                     policy_results=results)
@@ -462,8 +445,8 @@ def create_investigation_nodes(
         # endregion
 
         # region 已授权时先检查本人订单、原退款及未决提交
-        result = observation.order_result
-        assert result is not None
+        # 观察模型保证在没有政策检索结果时携带订单查询结果。
+        result = cast(OrderQueryResult, observation.order_result)
         if state.refund_authorization is not None:
 
             # region 办理优先核对原退款及未决提交，资格拒绝继续只读检索
@@ -494,23 +477,24 @@ def create_investigation_nodes(
 
         # region 对取得可信订单事实的资格咨询直接判断资格
         order = result.order
+        business_decision = cast(ConversationDecision, state.decision)
+        # 资格咨询查到本人订单且取得发货状态后，才按订单事实判断资格。
         if (
             # 本轮是只读资格咨询。
-            state.decision is not None
-            and state.decision.order_goal is OrderGoal.ELIGIBILITY
+            business_decision.order_goal is OrderGoal.ELIGIBILITY
             # 本轮已经从订单服务取得本人订单事实。
-            and result.status is OrderQueryStatus.FOUND
             and order is not None
             # 资格咨询必须取得完整发货事实。
             and order.shipping_status is not None
         ):
             qualification = qualify_refund(payment_status=order.payment_status, shipping_status=order.shipping_status,
                                            refund_status=order.refund_status)
+            # 已确认订单合格且消费者没有索要依据时，直接回答资格。
             if (
                 # 订单符合退款资格。
                 qualification is RefundQualification.ELIGIBLE
                 # 普通资格咨询没有请求政策依据。
-                and state.decision.policy_request is None
+                and business_decision.policy_request is None
             ):
 
                 # region 合格咨询按业务事实答复，省去政策调查
@@ -562,7 +546,6 @@ def create_investigation_nodes(
         if denial is not None:
 
             # region 复核发现资格变化时按最新订单事实调查拒绝依据
-            assert current is not None
             return investigate_order_policy(state, denial, order_result=current, refund_result=result, denial=True)
             # endregion
 
@@ -574,6 +557,7 @@ def create_investigation_nodes(
 
         # region 验证当前正在处理原授权轮次及其已复核的提交信息
         prepared = state.prepared_refund
+        # 提交必须来自当前活跃轮次，且仍与本轮已复核的授权一致。
         if (
             # 图正在恢复而没有本轮消费者输入。
             is_live is None
@@ -612,10 +596,10 @@ def create_investigation_nodes(
     def render_refund(state: OrderState) -> OrderStateUpdate:
 
         # region 记录业务结果并按确定性模板生成回复
-        result = state.refund_result
-        assert result is not None
+        result = cast(RefundResult, state.refund_result)
+        # 消费者本轮明确索要依据时先核对能否解释，恢复的办理回执可直接回复。
         if (
-            # 本轮已经处理办理请求。
+            # 当前快照保留了本轮办理请求。
             state.decision is not None
             # 消费者同时要求解释退款依据。
             and state.decision.policy_request is PolicyRequest.BASIS
@@ -624,6 +608,7 @@ def create_investigation_nodes(
             # region 取得真实退款单后，按可核实的办理前事实调查政策
             order_result = state.order_result
             order = order_result.order if order_result is not None else None
+            # 原单及其对应的本人订单事实齐全时，才按这些事实查找依据。
             if (
                 # 办理已经确认退款单及其目标。
                 result.refund is not None
@@ -637,6 +622,7 @@ def create_investigation_nodes(
                 qualification = qualify_refund(payment_status=order.payment_status,
                                                shipping_status=order.shipping_status,
                                                refund_status=order.refund_status)
+                # 按退款成功前的事实或已核实的已有退款状态解释条款。
                 if (
                     # 退款成功以提交前已核验的合格状态解释。
                     result.status is RefundOutcome.SIMULATED_SUCCEEDED
@@ -648,6 +634,7 @@ def create_investigation_nodes(
                     return investigate_order_policy(state, qualification, order_result=order_result,
                                                     refund_result=result)
                     # endregion
+
             # endregion
 
             # region 缺少可解释的资格事实时保留业务回执并说明依据不可核实
@@ -680,6 +667,7 @@ def policy_reply(state: OrderState, emit: Callable[..., None], message: str = PO
 
     # region 提交前拒绝或只读资格咨询使用可信的查单事实
     qualification = state.denial_qualification or state.policy_qualification
+    # 查单事实与资格结论均已核实时，解释只读咨询或提交前拒绝的资格。
     if (
         # 当前有经过核验的订单回执。
         state.order_result is not None
@@ -711,8 +699,9 @@ def policy_reply(state: OrderState, emit: Callable[..., None], message: str = PO
     # endregion
 
     # region 等待条款时告知本轮未提交及后续明确办理所需的输入
+    # 本轮明确要先看条款时，告知消费者须重新给出办理指令。
     if (
-        # 本轮已识别到政策调查意图。
+        # 快照已保存本轮意图。
         state.decision is not None
         # 消费者要先看条款或把正式条款设为前提。
         and state.decision.policy_request is PolicyRequest.BEFORE_REFUND
@@ -736,6 +725,7 @@ def investigation_failure(node: OrderFlowNode, state: OrderState, emit: Callable
     # endregion
 
     # region 政策调查失败时保留已确认的资格或办理结果
+    # 资格拒绝、正在检索条款或通用政策咨询时，按政策调查路径生成降级答复。
     if (
         # 执行失败前已确认需要解释的拒绝原因。
         state.denial_qualification is not None

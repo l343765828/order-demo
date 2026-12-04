@@ -28,8 +28,12 @@ class PolicyEvidenceStatus(StrEnum):
     CONFLICT = "conflict"  # 本轮适用的正式条款与可信订单资格结论冲突。
 
 
-# 标识资格咨询留存的结构化提取事件。
+# 标识政策检索和依据核对中的结构化事件。
 class PolicyEvent(StrEnum):
+    RETRIEVAL = "policy_retrieval"  # 取得当前版本的召回、重排结果。
+    RETRIEVAL_FAILED = "policy_retrieval_failed"  # 检索未完成，记录安全的故障类型。
+    SELECTION = "policy_selection"  # 已从本轮候选中选择可能适用的政策。
+    EVIDENCE = "policy_evidence"  # 已核对本轮政策依据是否充分。
     ELIGIBILITY_EXTRACTION = "policy_eligibility_extraction"  # 已从本轮候选原文提取资格规则。
 
 

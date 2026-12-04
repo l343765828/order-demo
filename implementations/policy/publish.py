@@ -43,24 +43,24 @@ def publish_policy(document: PolicyDocument, *, publisher: str, qualification: Q
                    catalog: MySQLPolicyCatalog, open_backend: Callable[[], AbstractContextManager[PolicyBackend]],
                    confirm_write_ended: bool = False) -> PolicyPublicationResult:
 
-    # region 读取发布基准和版本记录，优先核对曾经生效的版本
+    # region 在版本锁内核对发布资格、写入索引并切换目录
     approval = PolicyPublicationApproval(source_digest=document.source_digest, publisher=publisher,
                                          qualification=qualification)
     with catalog.lock_version(document.target) as attempt:
+
+        # region 读取发布基准和版本记录，优先核对曾经生效的版本
         active_version = attempt.active_version()
         previous = attempt.release()
+        # 版本记录存在且曾经生效时进入重发核对。
         if (
-            # 该文档版本有已持久化的发布记录。
             previous is not None
-            # 发布记录证明该版本曾经生效。
             and previous.activated_revision is not None
         ):
 
             # region 确认为原版本重发时返回历史修订，源或资格确认不同则拒绝重发
+            # 历史版本的原件摘要或资格确认改变时须改用新版本。
             if (
-                # 新原件与该版本首次生效时的原件不同。
                 previous.source_digest != document.source_digest
-                # 本次声明与首次生效时的资格确认不同。
                 or previous.qualification is not qualification
             ):
                 raise ValueError('该政策版本曾经生效，请以新版本发布改动')
@@ -68,12 +68,10 @@ def publish_policy(document: PolicyDocument, *, publisher: str, qualification: Q
                                            catalog_revision=previous.activated_revision, entry_count=len(document.entries))
             # endregion
 
+        # 上次写入仍待确认且维护者尚未确认结束时，保持当前状态。
         if (
-            # 已经为此版本记录过发布尝试。
             previous is not None
-            # 上次可能仍有在途 Milvus 操作。
             and previous.write_state is PolicyWriteState.PENDING
-            # 维护者尚未确认上次写操作已结束。
             and not confirm_write_ended
         ):
 
@@ -89,12 +87,10 @@ def publish_policy(document: PolicyDocument, *, publisher: str, qualification: Q
             confirmed_state = PolicyWriteState.FINISHED if write_state is PolicyWriteState.PENDING else write_state
             attempt.record_attempt(approval, write_state=confirmed_state)
             raise ValueError('改变资格的版本须等待同版本结构化规则，目前未生效')
+        # 同一原件此前已声明改变资格，不能通过改填确认值继续发布。
         if (
-            # 当前版本已有一份资格确认。
             previous is not None
-            # 上一次确认声明原件改变资格。
             and previous.qualification is QualificationConfirmation.CHANGED
-            # 本次重试仍使用同一原件，原确认继续有效。
             and previous.source_digest == document.source_digest
         ):
             raise ValueError('该原件已声明改变资格，须等待同版本结构化规则')
@@ -103,10 +99,9 @@ def publish_policy(document: PolicyDocument, *, publisher: str, qualification: Q
         # region 拒绝未登记的向量并发布当前版本的完整索引
         with open_backend() as backend:
             backend.create_collection()
+            # 尚无目录写入记录而索引已含本版本条目时，拒绝本次发布。
             if (
-                # 目录没有已确认的本版本向量写入。
                 write_state is PolicyWriteState.NOT_STARTED
-                # 集合中已有无法归属到受控发布的本版本条目。
                 and backend.has_entries(document.target)
             ):
 
@@ -131,3 +126,5 @@ def publish_policy(document: PolicyDocument, *, publisher: str, qualification: Q
         return PolicyPublicationResult(status=PublicationStatus.ACTIVATED, target=document.target,
                                        catalog_revision=revision, entry_count=len(document.entries))
         # endregion
+
+    # endregion

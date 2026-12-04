@@ -3,9 +3,8 @@
 from functools import partial
 
 from mem0.vector_stores.milvus import MilvusDB
-from pymilvus import MilvusClient
-
 from config.limits import PolicyLimits
+from utils.milvus import create_milvus_client
 
 
 # 使用 Mem0 的原生集合定义，为主集合和惰性实体集合提供有期限的客户端。
@@ -19,8 +18,8 @@ class TimedMem0Milvus(MilvusDB):
         self.embedding_model_dims = embedding_model_dims
         self.metric_type = metric_type
         self._has_bm25_schema = False
-        self.client = MilvusClient(uri=url, token=token, db_name=db_name, dedicated=True,
-                                   timeout=PolicyLimits.MILVUS_CONNECT_TIMEOUT_SECONDS)
+        self.client = create_milvus_client(url, token=token, database=db_name, dedicated=True,
+                                           timeout=PolicyLimits.MILVUS_CONNECT_TIMEOUT_SECONDS)
         # endregion
 
         # region 在初始化和业务调用前绑定全部实际使用的 RPC 期限

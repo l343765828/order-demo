@@ -70,14 +70,12 @@ class RefundLookupResult(StrictModel):
     # 找到时返回真实原单，其余状态为空。
     refund: RefundReceipt | None = None
 
-    # 将 MCP 已校验的只读回执还原为业务模型和枚举。
+    # 按共享契约解析只读回执，核对查询状态是否与原退款记录一致。
     @classmethod
     def from_mcp(cls, data: dict[str, Any]) -> Self:
 
-        # region 按共享回执契约恢复原退款及查询状态
-        refund = data.get("refund")
-        return cls.model_construct(status=RefundLookupStatus(data["status"]),
-                                   refund=RefundReceipt.model_construct(**refund) if refund is not None else None)
+        # region 校验并恢复原退款及查询状态
+        return cls.model_validate(data)
         # endregion
 
     # 核对退款单与查询是否找到之间的对应关系。
@@ -120,18 +118,15 @@ class RefundResult(StrictModel):
                 # region 授权或订单不可操作等拒绝沿用原业务路径
                 return None
                 # endregion
+
         # endregion
 
-    # 将 MCP 已校验的执行回执还原为业务模型和枚举。
+    # 按共享契约解析执行回执，核对业务状态与原单、原因是否一致。
     @classmethod
     def from_mcp(cls, data: dict[str, Any]) -> Self:
 
-        # region 按共享回执契约恢复实际退款、业务状态及原因
-        refund = data.get("refund")
-        reason = data.get("reason")
-        return cls.model_construct(status=RefundOutcome(data["status"]),
-                                   refund=RefundReceipt.model_construct(**refund) if refund is not None else None,
-                                   reason=RefundReason(reason) if reason is not None else None)
+        # region 校验并恢复实际退款、业务状态及原因
+        return cls.model_validate(data)
         # endregion
 
     # 限制成功结果附原单，其余结果附原因。

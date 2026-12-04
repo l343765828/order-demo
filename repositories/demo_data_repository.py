@@ -4,7 +4,6 @@ from typing import Final
 
 from sqlalchemy import Connection, inspect
 
-from config.demo import CONSUMER_PREFERENCES_TABLE
 from config.limits import RefundCheckpointTables, RefundTables
 from utils.sql_loader import load_sql
 
@@ -21,7 +20,7 @@ def clear_refund_demo(connection: Connection) -> None:
         RefundTables.SUMMARIES,
         RefundTables.MESSAGES,
         RefundTables.SESSIONS,
-        CONSUMER_PREFERENCES_TABLE,
+        RefundTables.CONSUMER_PREFERENCES,
         RefundTables.ORDERS,
     ):
         connection.execute(load_sql(_CLEAR_TABLE_SQL, table=table))

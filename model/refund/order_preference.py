@@ -1,7 +1,7 @@
 """订单状态答复顺序偏好的识别、生效及召回契约。"""
 
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AliasPath, BeforeValidator, ConfigDict, Field
 
@@ -214,6 +214,18 @@ class Mem0OrderPreferenceRecord(StrictModel):
     )
 
 
+# 描述权威集合里经当前标记过滤后返回的一条本人偏好记录。
+class Mem0CurrentOrderPreference(Mem0OrderPreferenceRecord):
+    # 权威记录必须带有消费者标识，由接入层核对是否属于本次请求。
+    consumer_id: str = Field(validation_alias="user_id", min_length=1)
+    # 权威记录必须区分已登记、已生效及已删除状态。
+    state: Annotated[OrderPreferenceState, BeforeValidator(OrderPreferenceState)] = Field(
+        validation_alias=AliasPath("metadata", OrderPreferenceLimits.ACTIVATION_METADATA),
+    )
+    # SDK 按当前标记筛选后返回的记录必须带此标记。
+    current: Literal[True] = Field(validation_alias=AliasPath("metadata", OrderPreferenceLimits.CURRENT_METADATA))
+
+
 # 表示应用保存到 Mem0 权威集合的生命周期字段，沿用已约定的外部键名。
 class OrderPreferencePublication(StrictModel):
     # 记录目前是待发布、已生效还是已删除。
@@ -234,3 +246,19 @@ class OrderPreferenceProposal(StrictModel):
     identifier: str | None
     # 按建议顺序排列的业务字段，字段值仍由程序从业务结果读取。
     fields: list[FactValue]
+
+
+# 读取 Mem0 原生提取响应中的候选，SDK 保留其他提取元数据。
+class Mem0ExtractedCandidate(StrictModel):
+    model_config = ConfigDict(extra="ignore")
+
+    # 候选的非空偏好原文，交由 Mem0 写入隔离存储。
+    text: str = Field(pattern=r"\S")
+
+
+# 区分成功返回的候选数组和无法采用的模型回执。
+class Mem0ExtractionResponse(StrictModel):
+    model_config = ConfigDict(extra="ignore")
+
+    # 没有候选时返回空数组，字段仍须存在。
+    memory: list[Mem0ExtractedCandidate]

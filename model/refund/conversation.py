@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import Field
 
-from config.limits import RefundLimits
+from config.limits import ConversationStorage, RefundLimits
 from model.base import StrictModel
 from model.refund.flow import ExchangeMessage
 from model.refund.submission import RefundIdentifier
@@ -27,8 +27,24 @@ class ConversationMessageRecord(ExchangeMessage):
     # 会话编号，与序号共同标识一条原文。
     session_id: RefundIdentifier
     # 会话内从 1 开始递增的原文序号。
-    sequence: int = Field(gt=0)
+    sequence: int = Field(gt=0, le=ConversationStorage.MAX_MESSAGE_SEQUENCE)
     # 原文写入时间，按 UTC 保存。
+    created_at: datetime
+
+
+# 表示会话摘要表的一行，记录摘要覆盖的原文范围及生成来源。
+class ConversationSummaryRecord(StrictModel):
+    # 摘要所属会话，与版本号共同标识一条记录。
+    session_id: RefundIdentifier
+    # 同一会话内从 1 开始递增的摘要版本。
+    revision: int = Field(gt=0, le=ConversationStorage.MAX_SUMMARY_REVISION)
+    # 已摘要的最后一条消息序号，必须对应本会话的一条原文。
+    covered_through_sequence: int = Field(gt=0, le=ConversationStorage.MAX_MESSAGE_SEQUENCE)
+    # 较早会话的摘要文本，原文仍保存在消息表。
+    summary_text: str
+    # 关联本次生成摘要的事件，供回溯生成过程。
+    generation_event_id: RefundIdentifier
+    # 摘要生成并保存的 UTC 时间。
     created_at: datetime
 
 

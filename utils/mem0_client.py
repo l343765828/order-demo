@@ -3,15 +3,18 @@
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from functools import partial
+import json
 from logging import getLogger
 from pathlib import Path
 from threading import Lock
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
+import httpx2
 from openai import omit
 
 from config import EmbeddingConfig, PolicyConfig, QwenConfig
-from config.limits import OrderPreferenceLimits
+from config.limits import MilvusSettings, ModelHTTP, OrderPreferenceLimits
+from model.refund.order_preference import Mem0ExtractionResponse
 
 if TYPE_CHECKING:
     from mem0 import Memory
@@ -20,6 +23,7 @@ if TYPE_CHECKING:
 _sdk_diagnostics_lock = Lock()
 _sdk_diagnostics = ExitStack()
 _sdk_users = 0
+_UNUSED_API_KEY: Final = "unused-local-probe"
 
 
 # 在本进程仍有记忆客户端时停用遥测及可能回显偏好原文的 SDK 诊断。
@@ -70,6 +74,7 @@ def open_mem0_client(*, vector: PolicyConfig, embedding: EmbeddingConfig, qwen: 
     from mem0 import Memory
     from mem0.configs.base import MemoryConfig
     from mem0.memory.main import ADDITIVE_EXTRACTION_PROMPT
+    from mem0.memory.utils import extract_json, remove_code_blocks
     from mem0.utils.factory import VectorStoreFactory
 
     from utils.mem0_milvus import TimedMem0Milvus
@@ -108,14 +113,16 @@ def open_mem0_client(*, vector: PolicyConfig, embedding: EmbeddingConfig, qwen: 
     config = {
         "vector_store": {"provider": "milvus", "config": {
             "url": vector.milvus_uri, "token": vector.milvus_token, "collection_name": collection,
-            "embedding_model_dims": dimensions, "metric_type": "COSINE",
+            "embedding_model_dims": dimensions, "metric_type": OrderPreferenceLimits.MILVUS_METRIC,
         }},
         "embedder": {"provider": "openai", "config": {
-            "model": embedding.model, "openai_base_url": embedding.url.rsplit("/embeddings", 1)[0],
-            "api_key": "unused-local-probe",
+            "model": embedding.model, "openai_base_url": embedding.url,
+            "api_key": _UNUSED_API_KEY,
         }},
         "llm": {"provider": "openai", "config": {
-            "model": qwen.model, "openai_base_url": qwen.base_url, "api_key": "unused-local-probe",
+            # Mem0 2.2.1 可能选择 OpenRouter 构造路径，两条路径均使用配置中的内网地址。
+            "model": qwen.model, "openai_base_url": qwen.base_url, "openrouter_base_url": qwen.base_url,
+            "api_key": _UNUSED_API_KEY,
             "temperature": 0, "max_tokens": qwen.max_completion_tokens, "response_callback": response_callback,
         }},
         "history_db_path": str(history_path),
@@ -133,41 +140,80 @@ def open_mem0_client(*, vector: PolicyConfig, embedding: EmbeddingConfig, qwen: 
         memory = ManagedMemory(configuration, resources)
         # endregion
 
-        # region 为项目内免鉴权端点固定请求参数，并在退出时释放已取得的资源
+        # region 将模型请求限定到配置的内网连接，并剔除 SDK 的环境凭据和租户请求头
+        omitted = dict.fromkeys(ModelHTTP.OMITTED_OPENAI_HEADERS, omit)
+        model_http = resources.enter_context(httpx2.Client(trust_env=False))
+        memory.llm.client = memory.llm.client.with_options(
+            http_client=model_http, api_key=_UNUSED_API_KEY,
+        )
         chat = memory.llm.client.chat.completions
         completion = partial(chat.create, extra_body={"chat_template_kwargs": {"enable_thinking": False}},
-                             extra_headers={"Authorization": omit}, timeout=qwen.timeout)
+                             extra_headers=omitted, timeout=qwen.timeout)
 
         # 在 SDK 原生提取请求中替换预设系统提示，保留 SDK 组装的问答和当前候选上下文。
         def complete(*, messages, **kwargs):
 
-            # region 只替换原生加法提取的系统消息
+            # region 识别原生提取并应用调用方指定的系统提示
+            native_extraction = messages[0]["content"] == ADDITIVE_EXTRACTION_PROMPT
+            # 本次请求使用 SDK 原生提取，且调用方提供了系统提示替换文本。
             if (
-                # 调用者提供了适配模型上下文预算的提取规则。
-                extraction_prompt is not None
-                # SDK 提供了具备系统提示的消息数组。
-                and messages
-                # 当前请求是 SDK 的原生加法提取。
-                and messages[0].get("content") == ADDITIVE_EXTRACTION_PROMPT
+                native_extraction
+                and extraction_prompt is not None
             ):
 
                 # region 保留角色及其他消息，只替换 SDK 提取规则的内容
                 messages = [{**messages[0], "content": extraction_prompt}, *messages[1:]]
                 # endregion
 
-            return completion(messages=messages, **kwargs)
+            # endregion
+
+            # region 在 SDK 将无效提取解释成空候选前验证响应
+            response = completion(messages=messages, **kwargs)
+            if native_extraction:
+
+                # region 沿用 SDK 接受的 JSON 包装，要求响应提供有效的候选数组
+                content = remove_code_blocks(response.choices[0].message.content)
+                try:
+                    payload = json.loads(content, strict=False)
+                except json.JSONDecodeError:
+                    payload = json.loads(extract_json(content), strict=False)
+                Mem0ExtractionResponse.model_validate(payload)
+                # endregion
+
+            return response
             # endregion
 
         chat.create = complete
+        # endregion
+
+        # region 向量编码始终使用配置中的完整地址和超时
+        embedding_url = httpx2.URL(embedding.url)
+
+        # 用完整配置地址替换 OpenAI SDK 拼接的默认编码路径。
+        def use_embedding_url(request: httpx2.Request) -> None:
+
+            # region 保留 SDK 的 JSON 请求体并选定唯一编码端点
+            request.url = embedding_url
+            # endregion
+
+        embedding_http = resources.enter_context(httpx2.Client(
+            trust_env=False, event_hooks={"request": [use_embedding_url]},
+        ))
+        memory.embedding_model.client = memory.embedding_model.client.with_options(
+            http_client=embedding_http, api_key=_UNUSED_API_KEY,
+        )
         embeddings = memory.embedding_model.client.embeddings
-        embeddings.create = partial(embeddings.create, timeout=embedding.timeout)
+        embeddings.create = partial(embeddings.create, extra_headers=omitted, timeout=embedding.timeout)
+        # endregion
+
+        # region 在请求前绑定约定的强一致读取，并释放实际打开的实体集合
         if strong_reads:
 
             # region 为主集合的回读和语义召回启用强一致读取
             milvus = memory.vector_store.client
             for method in ("get", "query", "search"):
                 setattr(milvus, method, partial(getattr(milvus, method),
-                                               consistency_level=OrderPreferenceLimits.STRONG_CONSISTENCY))
+                                               consistency_level=MilvusSettings.STRONG_CONSISTENCY))
             # endregion
 
         try:

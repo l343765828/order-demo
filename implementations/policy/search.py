@@ -5,7 +5,7 @@ from config.limits import PolicyLimits
 from interfaces.policy.catalog import PolicyCatalogReader
 from interfaces.policy.search import PolicySearchBackend
 from model.policy.search import PolicyCandidate, PolicySearchResult
-from model.policy.status import PolicySearchMode, PolicySearchStatus
+from model.policy.status import PolicyEvent, PolicySearchMode, PolicySearchStatus
 from utils.events import log_event
 
 
@@ -35,18 +35,22 @@ def search_policy(
         # endregion
 
         # region 记录本轮召回和重排证据，返回候选的公开字段
-        recalled = [item.model_dump(exclude={'chunk_id'}) for item in candidates]
-        selected = [item.model_dump(exclude={'chunk_id'}) for item in ranked]
-        log_event('policy_retrieval', policy_event_id=event_id, mode=mode.value,
-                  catalog_revision=snapshot.revision, recalled=recalled, ranked=selected)
-        return PolicySearchResult(status=PolicySearchStatus.OK, event_id=event_id,
-                                  candidates=[PolicyCandidate.model_construct(**item) for item in selected],
-                                  catalog_revision=snapshot.revision)
+        recalled = [item.model_dump(mode="json", exclude={PolicyLimits.CHUNK_FIELD}) for item in candidates]
+        selected = [item.model_dump(exclude={PolicyLimits.CHUNK_FIELD}) for item in ranked]
+        result = PolicySearchResult(status=PolicySearchStatus.OK, event_id=event_id,
+                                    candidates=[PolicyCandidate.model_construct(**item) for item in selected],
+                                    catalog_revision=snapshot.revision)
+        log_event(PolicyEvent.RETRIEVAL.value, policy_event_id=event_id, mode=mode.value,
+                  catalog_revision=snapshot.revision, recalled=recalled,
+                  ranked=[item.model_dump(mode="json") for item in result.candidates])
+        return result
         # endregion
 
-    except Exception:
+    except Exception as exc:
 
-        # region 检索发生异常时返回失败状态和空候选
+        # region 用检索事件关联异常类型，并返回明确的失败状态和空候选
+        log_event(PolicyEvent.RETRIEVAL_FAILED.value, policy_event_id=event_id, mode=mode.value,
+                  error_type=type(exc).__name__)
         return PolicySearchResult(status=PolicySearchStatus.FAILED, event_id=event_id,
                                   candidates=[], catalog_revision=None)
         # endregion

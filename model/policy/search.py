@@ -24,10 +24,10 @@ def policy_chunk_id(document_id: str, version: str, clause_id: str) -> str:
     # endregion
 
 
-# 模型可提出查询，但不能选择检索范围。
+# 保存 Host 为当前调查步骤绑定的政策检索词。
 class PolicyQuery(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
-    # 子 Agent 提交的政策查询文本，转发前由 Host 与本步骤的查询核对。
+    # 由 Host 验证并原样转发给政策检索服务的文本。
     query: PolicyQueryText
 
 
@@ -91,12 +91,8 @@ class PolicyVectorRecord(PolicyEntry):
         if not all(math.isfinite(value) for value in values):
             raise ValueError('政策向量含非有限值')
         norm = math.sqrt(sum(value * value for value in values))
-        if (
-            # 政策向量的模长无法表示为有限数值。
-            not math.isfinite(norm)
-            # 模长与归一化目标 1 的偏差超过允许范围。
-            or abs(norm - 1) > PolicyLimits.VECTOR_NORM_TOLERANCE
-        ):
+        # 有限元素的平方和非负，溢出得到无穷大时也会超出误差限制。
+        if abs(norm - 1) > PolicyLimits.VECTOR_NORM_TOLERANCE:
             raise ValueError('政策向量未归一化')
         return values
         # endregion

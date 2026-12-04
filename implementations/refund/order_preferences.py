@@ -75,15 +75,12 @@ def continued_order_preference_habit(previous: OrderPreferenceFollowUp, state: O
 
             # region 状态查询继续等待补号或取得订单时保留习惯
             still_waiting = state.status_number_required and state.decision is None
+            # 仍等待原订单号，或本轮为原查询补齐订单号且查到订单时，保留待确认习惯。
             if (
-                # 消费者只回应了补号问题，仍需重复询问编号。
                 still_waiting
                 or (
-                    # 业务已取得本人订单的状态。
                     goal is OrderGoal.STATUS
-                    # 本轮有可展示的实际订单事实。
                     and order_found
-                    # 消费者补交原查询的编号。
                     and status_number_reply()
                 )
             ):
@@ -97,12 +94,10 @@ def continued_order_preference_habit(previous: OrderPreferenceFollowUp, state: O
         case OrderPreferenceFollowUpStage.ELIGIBILITY_NUMBER:
 
             # region 资格咨询恢复原问题且取得本人订单时保留习惯
+            # 本轮补号恢复同一资格咨询且查询到本人订单时，保留此前待确认习惯。
             if (
-                # 业务结果属于退款资格咨询。
                 goal is OrderGoal.ELIGIBILITY
-                # 业务图沿用了原咨询问题。
                 and state.eligibility_question_continued
-                # 当次查询取得了本人订单事实。
                 and order_found
             ):
 
@@ -175,18 +170,13 @@ class OrderPreferences:
         trusted = direct.model_dump() if direct is not None else {
             "explicit_quote": None, "context_quote": None, "temporary_first": None, "unsupported_or_private": False,
         }
+        # 能够核实直接授权来源且无需判断紧邻确认答复时，独立处理长期要求。
         if (
-            # 本轮直接要求长期沿用的原话已经得到识别。
             direct is not None
-            # 授权片段具备可信来源及可持久化的原话。
             and self.authorized_messages(history, direct)
-            # 可核验的指代请求保留本人原话，其他请求先判断是不是紧邻确认。
             and (
-                # 指代独立请求有可回查的同一消费者原话。
                 direct.context_quote is not None
-                # 会话不存在紧邻的偏好待办。
                 or follow_up is None
-                # 紧邻待办不是需要判断当前答复的确认问题。
                 or follow_up.stage is not OrderPreferenceFollowUpStage.CONFIRMATION
             )
         ):
@@ -200,10 +190,9 @@ class OrderPreferences:
                 follow_up=follow_up.stage.value if follow_up is not None else "无",
                 history=dialogue,
             )
+            # 同会话有紧邻的澄清待办时，允许解释之前引发澄清的本人原话。
             if (
-                # 当前会话有经过核验的紧邻待办。
                 follow_up is not None
-                # 本轮回复针对正在等待的场景或位置澄清。
                 and follow_up.stage is OrderPreferenceFollowUpStage.CLARIFICATION
             ):
 
@@ -213,6 +202,7 @@ class OrderPreferences:
                 # endregion
 
             contextual = self._decide(OrderPreferenceConversationIntent, prompt)
+            # 澄清时模型误将早前习惯选为本轮依据，而本轮全文确实补足条件或位置时改用本轮原话。
             if (
                 # 当前确有紧邻的偏好澄清待办。
                 follow_up is not None
@@ -244,12 +234,10 @@ class OrderPreferences:
         # region 验证长期授权确实出现在本轮消费者原话中
         current = history[-1]
         quote = intent.explicit_quote
+        # 缺少本轮可信授权原话或内容不允许保存时，结束候选提取。
         if (
-            # 本轮没有明确长期请求。
             not quote
-            # 模型标记包含不允许持久化的内容。
             or intent.unsupported_or_private
-            # 候选授权原话没有出现在本轮消费者本人发言中。
             or not _direct_quote(current, quote)
         ):
 
@@ -264,10 +252,9 @@ class OrderPreferences:
         context = intent.context_quote
         if context is not None:
             recent = history[-OrderPreferenceLimits.CONTEXT_MESSAGES:-1]
+            # 指代请求缺少可定位的近期消费者原话时，无法核实授权。
             if (
-                # 模型未提供足以解释指代的原话。
                 not context.strip()
-                # 该片段不属于近期消费者原话。
                 or not any(message.role is ConversationRole.USER and context in message.content for message in recent)
             ):
 
@@ -280,10 +267,9 @@ class OrderPreferences:
         # endregion
 
         # region 过滤提交大小及禁止持久化的内容后保留用户角色
+        # 原话超过提取限额或含敏感内容时，不进入偏好提取。
         if (
-            # 原话总长度超出偏好提取所需范围。
             sum(map(len, texts)) > OrderPreferenceLimits.MAX_SOURCE_CHARS
-            # 用户提供了不可持久化的凭据或身份信息。
             or any(_PRIVATE_CONTENT.search(text) is not None for text in texts)
         ):
 
@@ -300,6 +286,7 @@ class OrderPreferences:
 
         # region 核对有效确认阶段、紧邻的助手问题与本轮肯定原话
         quote = intent.affirmation_quote
+        # 只有紧接同会话待确认问题、可追溯且允许持久化的本人肯定答复才用于提取。
         if (
             # 当前同会话没有与紧邻回复关联的确认待办。
             follow_up is None
@@ -358,6 +345,7 @@ class OrderPreferences:
         # region 只接受可回查且可以处理的当前习惯
         current = history[-1]
         quote = (intent.habit_quote or "").strip()
+        # 缺少可定位的本人习惯、内容不可保存或只是查询具体订单时，不触发确认。
         if (
             # 模型未识别到需要处理的习惯原话。
             not quote
@@ -381,6 +369,7 @@ class OrderPreferences:
 
         # region 条件与位置必须分别回查到本轮或同一次澄清针对的原话
         source = [quote]
+        # 核对同会话紧邻澄清与引起澄清的消费者原话后，方可沿用它提供的条件。
         if (
             # 当前会话有与紧邻助手回复关联的待办。
             follow_up is not None
@@ -455,6 +444,7 @@ class OrderPreferences:
                     stage=OrderPreferenceFollowUpStage.CONFIRMATION, detail=habit,
                 )
                 # endregion
+
         # endregion
 
     # 答复完成后在交给后台之前登记授权，即使后台仍忙也可阻止旧任务晚到。
@@ -500,12 +490,10 @@ class OrderPreferences:
 
             stage = OrderPreferenceTaskStage.REVIEW
             confirmed = messages[0].role is ConversationRole.ASSISTANT
+            # 直接授权未核查适用范围且超出首批支持条件时，保留既有偏好。
             if (
-                # 直接授权来自用户原话，尚未获得程序生成的适用条件。
                 not confirmed
-                # 消费者保留条件的独立请求尚未经程序核验。
                 and not request.scope_checked
-                # 用户原话缺少或扩大了首批可判定的范围。
                 and not self._supports_shipping_scope("\n".join(message.content for message in messages), emit)
             ):
 
@@ -537,10 +525,9 @@ class OrderPreferences:
                     "authorization": authorization, "candidate": candidate,
                 }, ensure_ascii=False)))
                 emit(OrderPreferenceEvent.REVIEWED.value, decision=review.model_dump(mode="json"))
+                # 候选完整保留授权场景、例外和位置，且将发货状态紧接订单号时才发布。
                 if (
-                    # 候选完整保留用户授权的场景、例外及展示位置。
                     all((review.same_scenario, review.same_exceptions, review.same_position))
-                    # 候选将首批支持的发货状态放在订单号后第一项。
                     and review.candidate_first_after_order_id is OrderFact.SHIPPING
                 ):
 
@@ -599,10 +586,9 @@ class OrderPreferences:
             # endregion
 
         quote = result.quote or ""
+        # 管理动作必须覆盖本轮且来自消费者本人的独立指令。
         if (
-            # 管理指令必须覆盖本轮，不能吞掉独立业务请求。
             quote.strip() == current.content.strip()
-            # 不执行引用、示例和转述中的指令。
             and _direct_quote(current, quote)
         ):
 
@@ -698,13 +684,11 @@ class OrderPreferences:
         try:
             recalled = self._store.recall(self._consumer_id, query)
             emit(OrderPreferenceEvent.RECALLED.value, identifiers=[item.identifier for item in recalled])
+            # 无生效偏好、属于资格咨询或无法确认未发货时，使用业务默认顺序。
             if (
-                # 本人没有可用于本轮的已生效偏好。
                 not recalled
-                # 资格咨询沿用资格结论和依据的展示方法。
                 or goal is OrderGoal.ELIGIBILITY
-                # 现有记录的发货条件缺少业务事实，无法用于本轮。
-                or order.shipping_status is None
+                or order.shipping_status is not ShippingStatus.UNSHIPPED
             ):
 
                 # region 无适用展示项或本轮为资格咨询时保留业务默认答复
@@ -726,13 +710,10 @@ class OrderPreferences:
         # endregion
 
         # region 只接受引用本人已生效记录且保留完整原值的首批排序
+        # 排序引用本轮召回的本人偏好，并且只将发货状态提前到订单号后。
         if (
-            # 排序采用的记录确实来自本轮本人召回。
             proposal.identifier in {item.identifier for item in recalled}
-            # 所有独立字段各出现一次，且只将发货状态提前到订单号后。
             and tuple(proposal.fields) == _SHIPPING_FIRST
-            # 业务回执包含首批偏好要求的实际未发货状态。
-            and order.shipping_status is ShippingStatus.UNSHIPPED
         ):
 
             # region 接受经过条件和字段顺序核验的前置项

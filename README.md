@@ -11,7 +11,7 @@
 
 ## 环境配置与启动
 
-以下命令在包含 `cli.py` 的项目目录执行。运行 `py -3 -m pip install -r requirements-protocol.txt` 安装依赖，其中包含 SQLAlchemy Core 2.x 与 PyMySQL。在 `config/local.json` 中配置 MySQL、MCP 和模型服务。仓库中的凭据为占位值，部署时在运行副本中填入实际值，并将该副本保存在版本控制之外。MCP 凭据须为至少 32 个可见 ASCII 字符。
+以下命令在包含 `cli.py` 的项目目录执行。运行 `py -3 -m pip install -r requirements-protocol.txt` 安装依赖，其中包含 SQLAlchemy Core 2.x 与 PyMySQL。在 `config/local.json` 中配置 MySQL、MCP 和模型服务。该文件随应用发布，可填写内网部署所需的实际服务凭据。MCP 凭据须为至少 32 个可见 ASCII 字符。
 
 Host 和 MCP 服务各自在进程启动时读取 JSON。部署时配套更新程序和 JSON，再重启相应进程。政策发布命令每次启动时读取配置，可用 `--config` 指定文件。
 
@@ -30,7 +30,7 @@ Host 和 MCP 服务各自在进程启动时读取 JSON。部署时配套更新�
 
 `order_preference_collection_prefix` 必须显式填写。前缀须为 1 至 96 个字符，以英文字母或下划线开头，其余字符可用英文字母、数字或下划线。随应用发布的 `config/local.json` 使用 `order_demo_order_response_v1`，继续访问已有偏好集合。隔离部署和验收使用独立前缀及独立 MySQL 数据库。消费者可以发送「查看我的查单顺序偏好」或「删除我的查单顺序偏好」，也可以提出新的明确长期请求来更正。
 
-CLI 和 MCP 服务各自在进程内复用业务连接池，进程退出时释放。数据库连接使用 UTC 和 `utf8mb4`。主库由 `mysql.database` 指定，默认使用 `order_demo`。`manage.py init`、政策目录初始化和 LangGraph 检查点通过独立 PyMySQL 连接管理。
+CLI 和 MCP 服务各自在进程内复用业务连接池，进程退出时释放。数据库连接使用 UTC 和 `utf8mb4`。发布配置显式指定 `mysql.database` 为 `order_demo`。已有配置省略此字段时仍使用 `order_demo`。`manage.py init`、政策目录初始化和 LangGraph 检查点通过独立 PyMySQL 连接管理。
 
 先初始化数据库，再装载演示种子：
 
@@ -86,7 +86,7 @@ py -3 test/launch_with_config.py cli $developmentConfig
 
 ## 退款政策发布与检索
 
-当前演示政策原件为 [1.1 版](policy/refund-policy-1.1.md)，[1.0 版](policy/refund-policy.md)保留供历史版本核对。在 `policy` 中填写 `milvus_uri` 和 `milvus_token`。Milvus 使用账号密码认证时，令牌格式为 `用户名:密码`。MCP 服务和发布命令对同一份政策发布目录和 Milvus 集合使用同一套部署配置。隔离验收可配套指定 `catalog_database` 和 `milvus_collection`，默认使用 `order_demo` 和 `order_demo_refund_policy`。现存向量继续使用原 Embedding 模型查询。更换 Embedding 模型时需另行重编码并迁移索引。
+当前演示政策原件为 [1.1 版](policy/refund-policy-1.1.md)，[1.0 版](policy/refund-policy.md)保留供历史版本核对。在 `policy` 中填写 `milvus_uri`、`milvus_token`、`catalog_database` 和 `milvus_collection`。Milvus 使用账号密码认证时，令牌格式为 `用户名:密码`。MCP 服务和发布命令对同一份政策发布目录和 Milvus 集合使用同一套部署配置。发布配置分别指定目录库 `order_demo` 和集合 `order_demo_refund_policy`，已有配置省略这两项时仍使用对应的名称。隔离验收使用独立的目录库和集合。现存向量继续使用原 Embedding 模型查询。更换 Embedding 模型时需另行重编码并迁移索引。
 
 首次启用目录时，先初始化演示库，再将演示政策 `1.1` 发布到配套集合，随后启动 MCP 服务。`1.1` 修订 RF-013 的政策使用方式，订单资格条件保持一致。
 

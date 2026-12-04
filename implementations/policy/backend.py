@@ -2,18 +2,23 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 import json
+from typing import Final
 
-import httpx
-from pymilvus import DataType, MilvusClient
+from pymilvus import DataType
 from config import AppConfig
-from config.limits import PolicyLimits
+from config.limits import MilvusSettings, PolicyLimits
 from interfaces.policy.search import PolicySearchBackend
 from model.policy.catalog import PolicyVersion
+from model.policy.inference import (
+    PolicyEmbeddingRequest, PolicyEmbeddingResponse, PolicyRerankRequest, PolicyRerankResponse,
+)
 from model.policy.search import PolicyEntry, PolicyVectorRecord
 from model.policy.status import PolicyEntryType, PolicySearchMode
+from utils.http_client import post_json
+from utils.milvus import create_milvus_client
 from utils.vectors import normalize_vector
 
-FIELDS = list(PolicyEntry.model_fields)
+_ENTRY_FIELDS: Final = list(PolicyEntry.model_fields)
 
 
 # 生成只匹配一份文档特定版本的 Milvus 过滤式。
@@ -41,7 +46,9 @@ class PolicyBackend(PolicySearchBackend):
         # endregion
 
         # region 连接指定的 Milvus 集合并保存独立的模型设置
-        self.client = MilvusClient(uri=policy.milvus_uri, token=policy.milvus_token, timeout=PolicyLimits.MILVUS_CONNECT_TIMEOUT_SECONDS)
+        self.client = create_milvus_client(
+            policy.milvus_uri, token=policy.milvus_token, timeout=PolicyLimits.MILVUS_CONNECT_TIMEOUT_SECONDS,
+        )
         self.collection = policy.milvus_collection
         self.embedding = embedding
         self.reranker = reranker
@@ -57,15 +64,14 @@ class PolicyBackend(PolicySearchBackend):
     # 用部署所选模型编码文本，返回符合政策维度的归一化向量。
     def embed(self, text: str) -> list[float]:
 
-        # region 请求配置中的向量服务并从响应中提取向量
-        with httpx.Client(timeout=self.embedding.timeout, trust_env=False) as http:
-            response = http.post(self.embedding.url, json={'model': self.embedding.model, 'input': [text]})
-            response.raise_for_status()
-            values = response.json()['data'][0]['embedding']
+        # region 调用指定向量服务并校验单条编码回执
+        request = PolicyEmbeddingRequest(model=self.embedding.model, input=(text,))
+        content = post_json(self.embedding.url, request, timeout=self.embedding.timeout)
+        response = PolicyEmbeddingResponse.model_validate_json(content)
         # endregion
 
         # region 按政策向量维度校验并归一化
-        return normalize_vector(values, expected_dimensions=PolicyLimits.VECTOR_DIMENSIONS)
+        return normalize_vector(response.data[0].embedding, expected_dimensions=PolicyLimits.VECTOR_DIMENSIONS)
         # endregion
 
     # 在服务端按目录快照的文档版本组合预过滤，统一召回最多八条。
@@ -73,9 +79,9 @@ class PolicyBackend(PolicySearchBackend):
 
         # region 以目录中的完整文档版本对过滤，正式范围再限定条目类型
         match mode:
-            case PolicySearchMode(value=PolicySearchMode.FORMAL.value):
+            case PolicySearchMode.FORMAL:
                 entry_type_filter = f' and entry_type == "{PolicyEntryType.POLICY.value}"'
-            case PolicySearchMode(value=PolicySearchMode.CONSULTATION.value):
+            case PolicySearchMode.CONSULTATION:
                 entry_type_filter = ''
             case _:
                 raise ValueError('无效检索范围')
@@ -86,9 +92,10 @@ class PolicyBackend(PolicySearchBackend):
 
         # region 按限定范围召回候选并核对条目契约
         results = self.client.search(
-            self.collection, data=[vector], anns_field='embedding', filter=expression, consistency_level='Strong',
-            limit=PolicyLimits.MAX_RECALLED_ENTRIES, output_fields=FIELDS,
-            search_params={'metric_type': 'IP'}, timeout=PolicyLimits.MILVUS_SEARCH_TIMEOUT_SECONDS,
+            self.collection, data=[vector], anns_field=PolicyLimits.VECTOR_FIELD, filter=expression,
+            consistency_level=MilvusSettings.STRONG_CONSISTENCY, limit=PolicyLimits.MAX_RECALLED_ENTRIES,
+            output_fields=_ENTRY_FIELDS, search_params={'metric_type': PolicyLimits.INDEX_METRIC},
+            timeout=PolicyLimits.MILVUS_SEARCH_TIMEOUT_SECONDS,
         )
         return [PolicyEntry.model_validate(hit['entity']) for hit in results[0]]
         # endregion
@@ -96,21 +103,18 @@ class PolicyBackend(PolicySearchBackend):
     # 重排全部候选并严格验证返回的索引，最多返回前三条。
     def rerank(self, query: str, candidates: list[PolicyEntry]) -> list[PolicyEntry]:
 
-        # region 将本轮候选原文与查询一起送重排
-        with httpx.Client(timeout=self.reranker.timeout, trust_env=False) as http:
-            response = http.post(self.reranker.url, json={
-                'model': self.reranker.model, 'query': query,
-                'documents': [item.text for item in candidates]})
-            response.raise_for_status()
-            results = response.json()['results']
+        # region 将本轮候选原文与查询一起送重排，校验响应为整数索引序列
+        request = PolicyRerankRequest(model=self.reranker.model, query=query,
+                                      documents=[item.text for item in candidates])
+        content = post_json(self.reranker.url, request, timeout=self.reranker.timeout)
+        response = PolicyRerankResponse.model_validate_json(content)
         # endregion
 
         # region 重排索引完整且无重复时按顺序取前三条，否则拒绝本轮结果
-        indexes = [item['index'] for item in results]
+        indexes = [item.index for item in response.results]
+        # 重排必须返回全部候选且无重复或越界索引。
         if (
-            # 重排结果数与送去重排的政策候选数不同。
             len(indexes) != len(candidates)
-            # 返回的索引集合与原始候选位置不一致。
             or set(indexes) != set(range(len(candidates)))
         ):
             raise ValueError('无效重排结果')
@@ -121,19 +125,23 @@ class PolicyBackend(PolicySearchBackend):
     def create_collection(self):
 
         # region 已有政策集合时核对字段和索引，发现不兼容时停止发布
-        if self.client.has_collection(self.collection):
-            description = self.client.describe_collection(self.collection)
+        timeout = PolicyLimits.MILVUS_CONNECT_TIMEOUT_SECONDS
+        if self.client.has_collection(self.collection, timeout=timeout):
+
+            # region 已存在的集合不重建，检查已登记的 Milvus 结构与索引
+            description = self.client.describe_collection(self.collection, timeout=timeout)
             fields = {field['name']: field for field in description['fields']}
             lengths = PolicyLimits.FIELD_BYTES
+            # 字段、主键、动态字段和向量定义必须与政策索引契约一致。
             if (
                 # 现有集合的字段与政策条目要求的字段不一致。
-                set(fields) != set(lengths) | {'embedding'}
+                set(fields) != set(lengths) | {PolicyLimits.VECTOR_FIELD}
                 # 集合会自动分配主键，政策发布需要写入自己的条目标识。
                 or description['auto_id']
                 # 集合允许动态字段，与政策条目的固定结构不符。
-                or description.get('enable_dynamic_field')
+                or description['enable_dynamic_field']
                 # 政策条目标识未设为主键。
-                or not fields['chunk_id'].get('is_primary')
+                or not fields[PolicyLimits.CHUNK_FIELD].get('is_primary')
                 # 至少一个政策文本字段的类型或长度上限不符。
                 or any(
                     (
@@ -145,29 +153,32 @@ class PolicyBackend(PolicySearchBackend):
                     for name, size in lengths.items()
                 )
                 # 政策向量字段未使用浮点向量类型。
-                or fields['embedding']['type'] != DataType.FLOAT_VECTOR
+                or fields[PolicyLimits.VECTOR_FIELD]['type'] != DataType.FLOAT_VECTOR
                 # 政策向量字段的维度与编码模型的输出维度不一致。
-                or fields['embedding']['params']['dim'] != PolicyLimits.VECTOR_DIMENSIONS
+                or fields[PolicyLimits.VECTOR_FIELD]['params']['dim'] != PolicyLimits.VECTOR_DIMENSIONS
             ):
                 raise ValueError('现有政策集合结构不兼容')
-            index = self.client.describe_index(self.collection, 'embedding')
+            index = self.client.describe_index(self.collection, PolicyLimits.VECTOR_FIELD, timeout=timeout)
+            # 向量索引必须存在，且类型和相似度度量均须符合发布约定。
             if (
-                # 政策向量索引未使用约定的 FLAT 类型。
-                index.get('index_type') != 'FLAT'
-                # 政策向量索引未使用约定的内积度量。
-                or index.get('metric_type') != 'IP'
+                index is None
+                or index.get('index_type') != PolicyLimits.INDEX_TYPE
+                or index.get('metric_type') != PolicyLimits.INDEX_METRIC
             ):
                 raise ValueError('现有政策集合索引不兼容')
             return
+            # endregion
+
         # endregion
 
         # region 专用政策集合缺失时创建所需字段和向量索引
         schema = self.client.create_schema(auto_id=False, enable_dynamic_field=False)
         for name, size in PolicyLimits.FIELD_BYTES.items():
-            schema.add_field(name, DataType.VARCHAR, max_length=size, is_primary=name == 'chunk_id')
-        schema.add_field('embedding', DataType.FLOAT_VECTOR, dim=PolicyLimits.VECTOR_DIMENSIONS)
+            schema.add_field(name, DataType.VARCHAR, max_length=size, is_primary=name == PolicyLimits.CHUNK_FIELD)
+        schema.add_field(PolicyLimits.VECTOR_FIELD, DataType.FLOAT_VECTOR, dim=PolicyLimits.VECTOR_DIMENSIONS)
         indexes = self.client.prepare_index_params()
-        indexes.add_index(field_name='embedding', index_type='FLAT', metric_type='IP')
+        indexes.add_index(field_name=PolicyLimits.VECTOR_FIELD, index_type=PolicyLimits.INDEX_TYPE,
+                          metric_type=PolicyLimits.INDEX_METRIC)
         self.client.create_collection(
             self.collection, schema=schema, index_params=indexes,
             timeout=PolicyLimits.MILVUS_WRITE_TIMEOUT_SECONDS,
@@ -191,8 +202,9 @@ class PolicyBackend(PolicySearchBackend):
     def has_entries(self, target: PolicyVersion) -> bool:
 
         # region 只读取一个主键以核对文档版本是否为空
-        return bool(self.client.query(self.collection, filter=version_filter(target), output_fields=['chunk_id'],
-                                      limit=1, consistency_level='Strong',
+        return bool(self.client.query(self.collection, filter=version_filter(target),
+                                      output_fields=[PolicyLimits.CHUNK_FIELD], limit=PolicyLimits.EXISTS_PROBE_ROWS,
+                                      consistency_level=MilvusSettings.STRONG_CONSISTENCY,
                                       timeout=PolicyLimits.MILVUS_SEARCH_TIMEOUT_SECONDS))
         # endregion
 
@@ -215,8 +227,9 @@ class PolicyBackend(PolicySearchBackend):
 
         # region 遍历全部目标条目，验证存储字段和向量后返回可与原件比对的条目
         iterator = self.client.query_iterator(
-            collection_name=self.collection, filter=version_filter(target), output_fields=[*FIELDS, 'embedding'],
-            batch_size=PolicyLimits.READBACK_BATCH_SIZE, consistency_level='Strong',
+            collection_name=self.collection, filter=version_filter(target),
+            output_fields=[*_ENTRY_FIELDS, PolicyLimits.VECTOR_FIELD],
+            batch_size=PolicyLimits.READBACK_BATCH_SIZE, consistency_level=MilvusSettings.STRONG_CONSISTENCY,
             timeout=PolicyLimits.MILVUS_SEARCH_TIMEOUT_SECONDS,
         )
         try:
@@ -224,7 +237,7 @@ class PolicyBackend(PolicySearchBackend):
             while batch := iterator.next():
                 for row in batch:
                     record = PolicyVectorRecord.model_validate(row)
-                    entries.append(PolicyEntry.model_construct(**record.model_dump(exclude={'embedding'})))
+                    entries.append(PolicyEntry.model_construct(**record.model_dump(exclude={PolicyLimits.VECTOR_FIELD})))
             return entries
         finally:
             iterator.close()

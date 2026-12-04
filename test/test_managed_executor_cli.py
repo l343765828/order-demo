@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 import cli
 from config import ExecutorConfig, load_config
 from config.demo import CONSUMER_ID, DemoSeed
-from config.limits import ExecutorPool
+from config.limits import ConnectionLimits, ExecutorPool
 from implementations.refund.decision import QwenDecider
 from implementations.refund.mem0_order_preferences import Mem0OrderPreferences
 from implementations.refund.order_preferences import OrderPreferences
@@ -132,6 +132,14 @@ def cli_boundaries(active, extract, *, consumer=CONSUMER_ID):
             closed.append(name)
 
     engine = SimpleNamespace(dispose=lambda: closed.append("engine"))
+    lock_engine = SimpleNamespace(dispose=lambda: closed.append("lock_engine"))
+
+    def mysql_engine(_, *, read_timeout_seconds=ConnectionLimits.MYSQL_READ_SECONDS):
+        if read_timeout_seconds == ConnectionLimits.MYSQL_READ_SECONDS:
+            return engine
+        assert read_timeout_seconds > ConnectionLimits.MYSQL_ORDER_PREFERENCE_LOCK_WAIT_SECONDS
+        return lock_engine
+
     @contextmanager
     def http_client():
         with httpx.Client(trust_env=False) as client:
@@ -147,7 +155,7 @@ def cli_boundaries(active, extract, *, consumer=CONSUMER_ID):
         for name, boundary in {
             "CONSUMER_ID": consumer,
             "open_mysql_checkpointer": lambda *_args, **_kwargs: resource(InMemorySaver(), "checkpoint"),
-            "create_mysql_engine": lambda _: engine,
+            "create_mysql_engine": mysql_engine,
             "MySQLConversationService": lambda _: conversations,
             "open_order_preference_store": lambda _: resource(store, "mem0"),
             "load_config": config,
@@ -256,7 +264,7 @@ def test_normal_cli_exit_prints_reply_then_drains_before_releasing_dependencies(
             release.set()
         assert running.result(15) == 0
         assert [record.text for record in store.list_current(CONSUMER_ID)] == [AUTH]
-        assert closed == ["http", "mem0", "engine", "checkpoint"]
+        assert closed == ["lock_engine", "http", "mem0", "engine", "checkpoint"]
 
 
 def test_run_with_publication_failure_preserves_current_then_next_turn_can_publish(tmp_path, monkeypatch, capsys):

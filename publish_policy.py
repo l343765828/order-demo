@@ -33,9 +33,17 @@ def main() -> None:
         settings = load_config(args.config)
         policy = settings.policy
         if policy is None:
+
+            # region 发布命令缺少政策配置时在打开后端前失败
             raise ValueError('配置文件缺少 policy 设置')
+            # endregion
+
     except (OSError, ValueError) as error:
+
+        # region 原件或配置无效时报告具体问题并退出
         parser.exit(1, f'发布失败：{error}\n')
+        # endregion
+
     # endregion
 
     # region 初始化目录、独立发布并打印可核对的结构化结果
@@ -49,9 +57,17 @@ def main() -> None:
         finally:
             engine.dispose()
     except ValueError as error:
+
+        # region 发布条件不满足时向维护者说明业务原因
         parser.exit(1, f'发布失败：{error}\n')
+        # endregion
+
     except Exception as error:
+
+        # region 后端操作异常时报告故障类型和写入核对要求
         parser.exit(1, f'发布失败：后端操作失败（{type(error).__name__}），重试前请核对发布记录及写入状态。\n')
+        # endregion
+
     print(result.model_dump_json())
     # endregion
 

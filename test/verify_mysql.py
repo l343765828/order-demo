@@ -15,8 +15,9 @@ sys.path.insert(0, str(PROJECT_DIR))
 
 import manage
 from config import load_config
-from config.limits import PolicyCatalogTables
+from config.limits import PolicyCatalogTables, RefundTables
 from implementations.policy.catalog import initialize_policy_catalog
+from model.refund.conversation import ConversationSummaryRecord
 from model.refund.status import DispatchStatus
 from order_mysql_fixture import isolated_order_database
 from utils.database import create_mysql_engine
@@ -207,7 +208,12 @@ def check_reset(config, cursor):
     saver.setup()
     app = checkpoint_graph(saver)
     app.invoke({'value': 'old', 'observation': ''}, checkpoint_config('old-thread'))
-    cursor.execute("INSERT INTO conversation_summaries VALUES ('s',1,1,'摘要','old-event',UTC_TIMESTAMP(6))")
+    cursor.execute(f"INSERT INTO {RefundTables.SUMMARIES} VALUES ('s',1,1,'摘要','old-event',UTC_TIMESTAMP(6))")
+    summary_row, = rows(cursor, RefundTables.SUMMARIES)
+    summary = ConversationSummaryRecord.model_validate(dict(zip(
+        (column[0] for column in cursor.description), summary_row, strict=True,
+    )))
+    assert (summary.session_id, summary.revision, summary.covered_through_sequence) == ('s', 1, 1)
     cursor.execute("INSERT INTO consumer_preferences VALUES ('u','response_detail','brief',UTC_TIMESTAMP(6))")
     cursor.execute("UPDATE refund_dispatches SET status='succeeded', refund_id='r1' WHERE idempotency_key='d2'")
     cursor.execute("UPDATE refund_dispatches SET status=%s WHERE idempotency_key='other'",

@@ -29,7 +29,6 @@ def mcp_correlation_meta(trace_id: str, tool_event_id: str) -> RequestParamsMeta
 def controlled_mcp_http() -> httpx2.AsyncClient:
 
     # region 创建禁止自动重定向的 MCP HTTP 客户端，由调用方负责关闭
-    """创建受控连接；调用方负责用 async with 关闭。"""
     # MCP SDK 独立处理跳转，必须将 max_redirects 设为 0 才能阻止跳转重发 POST。
     return httpx2.AsyncClient(max_redirects=0, trust_env=False, timeout=ConnectionLimits.MCP_HTTP_SECONDS)
     # endregion
@@ -76,10 +75,20 @@ class _BoundMcpTool(Generic[Result]):
         )
         # endregion
 
-        # region 拒绝工具错误，转换 SDK 已按工具 Schema 检查的结构化响应
+        # region 拒绝工具错误及缺失载荷，按调用方的业务契约解析成功回执
         if response.is_error:
+
+            # region 工具报告执行错误时结束当前调用
             raise RuntimeError(f"{self._name} returned a tool error")
-        return self._decode_result(cast(dict[str, Any], response.structured_content))
+            # endregion
+
+        if response.structured_content is None:
+
+            # region 成功回执未携带结构化载荷时报告协议不符
+            raise ValueError(f"{self._name} did not return structured content")
+            # endregion
+
+        return self._decode_result(response.structured_content)
         # endregion
 
 
@@ -93,12 +102,15 @@ async def bind_mcp_tool(
     # region 仅绑定单页目录中的唯一匹配，目录同时为 SDK 缓存工具元数据
     page = await client.list_tools()
     tools = [tool for tool in page.tools if tool.name == name]
+    # 目录不完整或本页未能唯一定位工具时，无法建立受控调用绑定。
     if (
-        # 工具目录还有后续页，当前页无法确认全目录的匹配项。
-        page.next_cursor
-        # 当前页缺少指定工具或该工具名称重复。
+        page.next_cursor is not None
         or len(tools) != 1
     ):
+
+        # region 拒绝不完整目录、工具缺失和同名工具重复
         raise ValueError(f"Expected exactly one {name} tool in an unpaginated catalog")
+        # endregion
+
     return _BoundMcpTool(client, name, decode_result)
     # endregion

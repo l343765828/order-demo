@@ -42,7 +42,7 @@ class QwenDecider(Decide):
 
         # region 记录本轮政策选择和资格提取并返回已校验的决定
         if isinstance(decision, PolicySelection):
-            self.emit("policy_selection", selection=decision.model_dump())
+            self.emit(PolicyEvent.SELECTION.value, selection=decision.model_dump(mode="json"))
         if isinstance(decision, EligibilityExtraction):
 
             # region 记录资格候选的结构化提取结果，供本轮依据追溯

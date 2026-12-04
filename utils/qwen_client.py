@@ -6,6 +6,7 @@ from langchain_openai import ChatOpenAI
 from openai import omit
 
 from config import QwenConfig
+from config.limits import ModelHTTP
 
 
 # 创建由调用方使用上下文关闭的 Qwen HTTP 传输，不读取代理环境变量。
@@ -16,6 +17,14 @@ def open_qwen_http_client() -> httpx.Client:
     # endregion
 
 
+# 创建只读调查模型使用的 HTTP 传输，由调用方负责关闭。
+def open_qwen_async_http_client() -> httpx.AsyncClient:
+
+    # region 用独立异步传输访问配置指定的模型地址
+    return httpx.AsyncClient(trust_env=False)
+    # endregion
+
+
 # 适配 Qwen 服务所需的 LangChain 请求消息格式。
 class QwenChatOpenAI(ChatOpenAI):
     # 省略认证头，移除助手名称并拒绝 Qwen 不支持的工具选择方式。
@@ -23,17 +32,17 @@ class QwenChatOpenAI(ChatOpenAI):
 
         # region 构造不带认证头的请求并适配 Qwen 原生消息格式
         payload = super()._get_request_payload(*args, **kwargs)
+        omitted = {name.lower() for name in ModelHTTP.OMITTED_OPENAI_HEADERS}
         headers = {
             name: value
             for name, value in (payload.get("extra_headers") or {}).items()
-            if name.lower() != "authorization"
+            if name.lower() not in omitted
         }
-        payload["extra_headers"] = {**headers, "Authorization": omit}
+        payload["extra_headers"] = {**headers, **dict.fromkeys(ModelHTTP.OMITTED_OPENAI_HEADERS, omit)}
         choice = payload.get("tool_choice")
+        # 字符串形式的强制工具选择不受 Qwen 原生协议支持。
         if (
-            # 请求以字符串指定工具选择模式。
             isinstance(choice, str)
-            # 请求使用当前 Qwen 接入不支持的强制工具选择模式。
             and choice in {"required", "any"}
         ):
             raise ValueError("Qwen tool_choice required/any is not supported")
@@ -60,6 +69,7 @@ def create_qwen_client(config: QwenConfig, **transport) -> QwenChatOpenAI:
         model=config.model,
         base_url=config.base_url,
         api_key=_empty_api_key,
+        openai_proxy=None,
         temperature=0,
         max_completion_tokens=config.max_completion_tokens,
         max_retries=0,

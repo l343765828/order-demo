@@ -55,9 +55,47 @@ class ReplanAction(StrEnum):
     FAIL = "fail"  # 查询失败或证据不足，结束本轮并说明原因。
 
 
-# 标记调查完成一步后生成的结构化重规划决定。
+# 标记调查节点、委派和只读工具的结构化过程事件。
 class InvestigationEvent(StrEnum):
+    NODE = "graph_node"  # 开始执行当前流程节点。
+    NODE_FAILED = "node_failed"  # 节点无法完成时记录错误类型。
+    PLAN = "plan"  # 调查计划通过校验并被采用。
+    PLAN_REJECTED = "plan_rejected"  # 模型计划违背当前调查目标或依赖约束。
+    EXECUTE = "execute"  # 开始当前调查步骤并记录调用额度。
+    OBSERVE = "observe"  # 已核对并采用本轮工具回执。
+    OBSERVATION_REJECTED = "observation_rejected"  # 回执与当前轮次或步骤不符。
     REPLAN = "replan"  # 记录继续调查、结束或失败的原因。
+    AGENT_TOOL_REJECTED = "agent_tool_rejected"  # 拒绝不符合当前调查约束的模型工具调用。
+    REACT_CALL = "react_call"  # 子 Agent 按步骤发送只读工具请求。
+    MCP_CALL_FAILED = "mcp_call_failed"  # MCP 工具调用无法取得可信结果。
+    MCP_OBSERVATION = "mcp_observation"  # 记录实际工具结果供核验。
+    REACT_OBSERVATION = "react_observation"  # 实际工具结果已回传给子 Agent。
+    DEEPAGENT_DELEGATE = "deepagent_delegate"  # 已把当前步骤委派给指定子 Agent。
+    AGENT_OBSERVATION_REJECTED = "agent_observation_rejected"  # 未能核实调查回执的回传或委派结果。
+    INVESTIGATION_FAILED = "investigation_failed"  # 调查连接或模型循环不能完成。
+
+
+# 标识当前只读调查允许委派的 Agent，以及被关闭的默认子 Agent。
+class InvestigationAgent(StrEnum):
+    ORDER = "order-agent"  # 仅查询本轮指定的本人订单。
+    POLICY = "policy-agent"  # 仅检索本轮指定范围的退款政策。
+    GENERAL = "general-purpose"  # SDK 的默认子 Agent 在本演示中禁止委派。
+
+
+# 标识 Host 拒绝转发模型工具调用的原因。
+class InvestigationRejection(StrEnum):
+    BAD_ARGUMENTS = "bad_arguments"  # 工具参数无法按业务模型解析。
+    WRONG_TOOL_OR_ORDER = "wrong_tool_or_order"  # 工具或参数与当前步骤不一致。
+    TOOL_BUDGET = "tool_budget"  # 当前步骤已经尝试过一次工具调用。
+    WRONG_DELEGATE = "wrong_delegate"  # 请求的委派工具或目标子 Agent 不被允许。
+    DELEGATION_BUDGET = "delegation_budget"  # 已安排本次调查的唯一委派。
+
+
+# 标识 CLI Host 启动、会话恢复和答复完成事件。
+class HostEvent(StrEnum):
+    UNAVAILABLE = "host_unavailable"  # 配置或业务存储不可用，对话无法运行。
+    SESSION_LOADED = "session_loaded"  # 已载入本人原文和当前检查点。
+    TURN_COMPLETED = "turn_completed"  # 本轮实际答复已保存，准备向消费者显示。
 
 
 # 区分订单与政策调查步骤。
@@ -146,6 +184,7 @@ class RefundQualification(StrEnum):
                 # region 原退款或合格结果由调用方各自处理
                 return None
                 # endregion
+
         # endregion
 
 
@@ -163,4 +202,5 @@ class RefundEvent(StrEnum):
     LOOKUP = "refund_lookup"  # 固定节点只读核对原退款。
     RESULT = "refund_result"  # 业务结果已经确定或仍待核对。
     STORE_FAILED = "refund_store_failed"  # 关键保存或结果状态回写失败。
+    TOOL_FAILED = "refund_tool_failed"  # 本次受控 MCP 调用无法提供可信回执。
     REPLY_FAILED = "refund_reply_failed"  # 确定性模板展示发生故障。

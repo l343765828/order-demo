@@ -15,9 +15,10 @@ from implementations.refund.order_preference_tasks import BackgroundOrderPrefere
 from implementations.refund.order_preferences import OrderPreferences
 from interfaces.refund.order_preference import OrderPreferencePublicationUnconfirmed, OrderPreferenceStorageError
 from model.orders.presentation import OrderFact
-from model.orders.query import OrderQueryResult
-from model.refund.flow import OrderToolEvent
-from model.refund.order_preference import ActiveOrderPreference
+from model.orders.query import OrderDetails, OrderQueryResult
+from model.refund.flow import ExchangeMessage, OrderToolEvent
+from model.refund.order_preference import ActiveOrderPreference, OrderPreferenceEvent
+from model.refund.status import ConversationRole, OrderGoal
 from utils.managed_executors import ExecutorManager
 from utils.qwen_client import create_qwen_client
 
@@ -28,6 +29,23 @@ DEFAULT_REPLY = "订单 DEMO-1001：已支付，未发货，无模拟退款记�
 SHIPPING_FIRST = "订单 DEMO-1001：未发货，已支付，无模拟退款记录，实付 19900 分。"
 HABIT = "我平时查到订单未发货时，想在订单号后第一项看到发货状态。"
 CONFIRMATION = "以后查询未发货的订单时，要在订单号后第一项展示发货状态吗？"
+
+
+def test_shipped_order_keeps_default_without_model_proposal():
+    store = Mock()
+    store.recall.return_value = [ActiveOrderPreference(identifier="active-1", text=CANDIDATE)]
+    decide = Mock()
+    emit = Mock()
+    prefs = OrderPreferences(store, decide, "DEMO-USER-01", serialize=lambda _: nullcontext(True))
+    order = OrderDetails(order_id="DEMO-1001", payment_status="paid", shipping_status="shipped",
+                         refund_status="not_refunded", paid_amount_fen=19900)
+    question = "查询 DEMO-1001"
+    history = [ExchangeMessage(role=ConversationRole.USER, content=question)]
+
+    assert prefs.priority(history, order, OrderGoal.STATUS, None, emit) is None
+    store.recall.assert_called_once_with("DEMO-USER-01", question)
+    emit.assert_called_once_with(OrderPreferenceEvent.RECALLED.value, identifiers=["active-1"])
+    decide.assert_not_called()
 
 
 @pytest.mark.parametrize(("source", "authorization_quote", "candidate_first", "expected_reply"), [
@@ -225,6 +243,17 @@ def test_publish_recovers_lost_receipt_when_authority_confirms_activation():
                                             OrderPreferenceLimits.REVISION_METADATA: "01"}}
 
     assert Mem0OrderPreferences(Mock(), active).publish("DEMO-USER-01", CANDIDATE, revision="01") == "pending-1"
+
+
+def test_malformed_current_mem0_record_is_not_treated_as_an_empty_store():
+    active = Mock()
+    active.get_all.return_value = {"results": [{"id": "current", "memory": CANDIDATE, "user_id": "consumer",
+                                                "metadata": {OrderPreferenceLimits.CURRENT_METADATA: True}}]}
+    store = Mem0OrderPreferences(Mock(), active)
+
+    with pytest.raises(OrderPreferenceStorageError):
+        store.reserve("consumer", revision="02")
+    active.add.assert_not_called()
 
 
 def test_mem0_delete_and_correction_reject_late_or_replayed_publication():

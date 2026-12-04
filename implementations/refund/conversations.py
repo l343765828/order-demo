@@ -57,11 +57,18 @@ class Conversation:
     # 持有会话锁时读取指定回复的顺序偏好待办，无待办时返回空值。
     def order_preference_follow_up(self, sequence: int) -> OrderPreferenceFollowUp | None:
 
-        # region 限定已通过归属核验的会话和紧邻回复的序号
+        # region 读取已通过归属核验的会话待办并提取业务字段
         with self._transaction() as connection:
-            return conversation_repository.get_order_preference_follow_up(
+            record = conversation_repository.get_order_preference_follow_up(
                 connection, session_id=self.session_id, sequence=sequence,
             )
+        if record is None:
+
+            # region 当前回复没有新版偏好待办时返回空值
+            return None
+            # endregion
+
+        return OrderPreferenceFollowUp.model_construct(stage=record.stage, detail=record.detail)
         # endregion
 
     # 按消费者授权消息的持久化时刻生成可跨进程排序的固定顺序。
@@ -160,6 +167,7 @@ class MySQLConversationService:
 
             with connection.begin():
                 stored = conversation_repository.get_session(connection, session_id=session_id)
+            # 只向已建立且属于当前消费者的会话交付访问能力。
             if (
                 # 指定编号对应的会话尚未建立。
                 stored is None

@@ -7,7 +7,6 @@ from functools import partial
 from typing import cast, overload
 from uuid import uuid4
 
-import httpx
 from deepagents import create_deep_agent
 from deepagents.backends import StateBackend
 from langchain.agents import create_agent
@@ -19,14 +18,15 @@ from langchain_core.tools import tool
 from pydantic import ValidationError
 
 from config import AppConfig
-from config.limits import ConnectionLimits
+from config.limits import ConnectionLimits, RefundLimits
 from utils.mcp_client import bind_mcp_tool, mcp_correlation_meta, open_mcp_client
 from model.refund.flow import InvestigationStep, OrderToolEvent, PolicyStep, PolicyToolEvent
 from model.policy.search import PolicyQuery, PolicySearchResult, SearchPolicyRequest
 from model.orders.query import GetOrderRequest, OrderQueryResult
 from model.policy.status import PolicySearchMode
+from model.refund.status import InvestigationAgent, InvestigationEvent, InvestigationRejection
 from model.refund.tool_name import McpToolName
-from utils.qwen_client import create_qwen_client
+from utils.qwen_client import create_qwen_client, open_qwen_async_http_client
 
 FetchOrder = Callable[[GetOrderRequest, str], Awaitable[OrderQueryResult]]
 
@@ -66,19 +66,20 @@ async def investigate_order(
     evidence: OrderToolEvent | PolicyToolEvent | None = None
     observation_returned = False
     is_order = isinstance(step, InvestigationStep)
-    agent = 'order-agent' if is_order else 'policy-agent'
+    agent = (InvestigationAgent.ORDER if is_order else InvestigationAgent.POLICY).value
     name = (McpToolName.GET_ORDER if is_order else McpToolName.SEARCH_POLICY).value
     expected = (GetOrderRequest(order_id=step.order_id) if isinstance(step, InvestigationStep)
                 else PolicyQuery(query=step.query))
-    task = f"Call {name} exactly once with these exact arguments: {expected.model_dump_json()}."
+    arguments = expected.model_dump_json() if is_order else "{}"
+    task = f"Call {name} exactly once with these exact arguments: {arguments}."
     # endregion
 
     # region 定义查单和政策检索工具及其结果记录
     # 记录被拒绝的工具调用，并生成关联原调用编号的错误消息。
-    def reject(request, reason: str) -> ToolMessage:
+    def reject(request, reason: InvestigationRejection) -> ToolMessage:
 
         # region 记录被拒绝的工具调用，并生成关联原调用编号的错误消息
-        emit("agent_tool_rejected", reason=reason)
+        emit(InvestigationEvent.AGENT_TOOL_REJECTED.value, reason=reason.value)
         return ToolMessage(content="Tool call disallowed.", tool_call_id=request.tool_call["id"], status="error")
         # endregion
 
@@ -89,7 +90,7 @@ async def investigate_order(
         nonlocal evidence
         assert runtime.tool_call_id
         event_id = str(uuid4())
-        emit("react_call", tool=name, model_tool_call_id=runtime.tool_call_id, tool_event_id=event_id)
+        emit(InvestigationEvent.REACT_CALL.value, tool=name, model_tool_call_id=runtime.tool_call_id, tool_event_id=event_id)
         try:
             if isinstance(args, GetOrderRequest):
                 result = await cast(FetchOrder, fetch)(args, event_id)
@@ -100,9 +101,10 @@ async def investigate_order(
                 evidence = PolicyToolEvent(event_id=event_id, trace_id=trace_id, query=args.query,
                                            model_tool_call_id=runtime.tool_call_id, result=policy)
         except Exception as exc:
-            emit("mcp_call_failed", error_type=type(exc).__name__, tool_event_id=event_id)
+            emit(InvestigationEvent.MCP_CALL_FAILED.value, error_type=type(exc).__name__, tool_event_id=event_id)
             return "Service unavailable."
-        emit("mcp_observation", tool_event_id=event_id, result=evidence.result.model_dump(mode="json"))
+        emit(InvestigationEvent.MCP_OBSERVATION.value, tool_event_id=event_id,
+             result=evidence.result.model_dump(mode="json"))
         return evidence.result.model_dump_json()
         # endregion
 
@@ -115,12 +117,12 @@ async def investigate_order(
         return await invoke_tool(expected, runtime)
         # endregion
 
-    # 提供政策查询，检索范围由 Host 选择。
+    # 执行 Host 已绑定的政策查询，检索词和范围均来自当前步骤。
     @tool(McpToolName.SEARCH_POLICY.value)
-    async def search_policy(query: str, runtime: ToolRuntime) -> str:
+    async def search_policy(runtime: ToolRuntime) -> str:
 
-        # region 提供政策查询，检索范围由 Host 选择
-        """Retrieve ranked refund policy candidates using the exact supplied query."""
+        # region 使用 Host 保留的原始检索词读取政策候选
+        """Retrieve ranked refund policy candidates for the current investigation step."""
         return await invoke_tool(expected, runtime)
         # endregion
 
@@ -134,19 +136,28 @@ async def investigate_order(
         # region 只转发工具和参数都匹配当前步骤的首次调用
         nonlocal attempted_call
         call = request.tool_call
-        try:
-            args = type(expected).model_validate(call["args"])
-        except ValidationError:
-            return reject(request, "bad_arguments")
-        if (
-            # 子 Agent 请求调用当前调查步骤未指定的工具。
-            call["name"] != name
-            # 工具入参与 Host 为当前调查步骤确认的参数不一致。
-            or args != expected
-        ):
-            return reject(request, "wrong_tool_or_order")
+        if call["name"] != name:
+            return reject(request, InvestigationRejection.WRONG_TOOL_OR_ORDER)
+
+        if is_order:
+
+            # region 查单仍要求模型提供与当前步骤一致的订单号
+            try:
+                args = GetOrderRequest.model_validate(call["args"])
+            except ValidationError:
+                return reject(request, InvestigationRejection.BAD_ARGUMENTS)
+            if args != expected:
+                return reject(request, InvestigationRejection.WRONG_TOOL_OR_ORDER)
+            # endregion
+
+        elif call["args"]:
+
+            # region 政策工具拒绝模型提供的任何参数
+            return reject(request, InvestigationRejection.BAD_ARGUMENTS)
+            # endregion
+
         if attempted_call:
-            return reject(request, "tool_budget")
+            return reject(request, InvestigationRejection.TOOL_BUDGET)
         attempted_call = True
         return await handler(request)
         # endregion
@@ -157,6 +168,7 @@ async def investigate_order(
 
         # region 按调用编号和正文核对模型收到的工具结果
         nonlocal observation_returned
+        # 取得真实结果且尚未记录回传时，检查当前模型请求中的回执。
         if (
             # 本次调查已取得实际工具结果，可以核对回传内容。
             evidence is not None
@@ -164,6 +176,7 @@ async def investigate_order(
             and not observation_returned
         ):
             for msg in request.messages:
+                # 回传记录必须对应产生真实结果的工具调用。
                 if (
                     # 这条消息可作为模型收到的工具回执。
                     isinstance(msg, ToolMessage)
@@ -172,7 +185,7 @@ async def investigate_order(
                 ):
                     if msg.content == evidence.result.model_dump_json():
                         observation_returned = True
-                        emit("react_observation", model_tool_call_id=evidence.model_tool_call_id,
+                        emit(InvestigationEvent.REACT_OBSERVATION.value, model_tool_call_id=evidence.model_tool_call_id,
                              tool_event_id=evidence.event_id)
                     break
         # endregion
@@ -186,7 +199,7 @@ async def investigate_order(
     async def delegate_only(request, handler):
 
         # region 限制监督 Agent 的可见工具，只允许它发起子任务委派
-        return await handler(request.override(tools=[t for t in request.tools if t.name == "task"]))
+        return await handler(request.override(tools=[t for t in request.tools if t.name == RefundLimits.DEEPAGENT_TASK_TOOL]))
         # endregion
 
     # 只允许委派给当前步骤对应的子 Agent，并使用 Host 校验过的任务描述。
@@ -196,17 +209,18 @@ async def investigate_order(
         # region 只允许首次委派对应的子 Agent，并由 Host 提供已校验的任务描述
         nonlocal delegation_id
         call = request.tool_call
+        # 监督模型只能委派给当前步骤指定的专用子 Agent。
         if (
             # 监督模型请求的工具不是用于委派子任务的工具。
-            call["name"] != "task"
+            call["name"] != RefundLimits.DEEPAGENT_TASK_TOOL
             # 委派目标与当前调查步骤指定的子 Agent 不一致。
             or call["args"].get("subagent_type") != agent
         ):
-            return reject(request, "wrong_delegate")
+            return reject(request, InvestigationRejection.WRONG_DELEGATE)
         if delegation_id is not None:
-            return reject(request, "delegation_budget")
+            return reject(request, InvestigationRejection.DELEGATION_BUDGET)
         delegation_id = call["id"]
-        emit("deepagent_delegate", delegation_id=delegation_id, agent=agent)
+        emit(InvestigationEvent.DEEPAGENT_DELEGATE.value, delegation_id=delegation_id, agent=agent)
         # 子任务只接收已校验步骤，监督模型的任意文字不进入任务描述。
         return await handler(request.override(tool_call={
             **call, "args": {"description": task, "subagent_type": agent},
@@ -227,17 +241,18 @@ async def investigate_order(
         middleware=[delegate_only, check_delegation],
         subagents=[
             {"name": agent, "description": f"Uses the read-only {name} tool.", "runnable": worker},
-            {"name": "general-purpose", "description": "Unavailable for order investigations.",
+            {"name": InvestigationAgent.GENERAL.value, "description": "Unavailable for order investigations.",
              "runnable": create_agent(model)},
         ],
     )
     result = await supervisor.ainvoke(
         {"messages": [{"role": "user", "content": f"Delegate to {agent} with this task: {task}"}]},
-        {"recursion_limit": 20},
+        {"recursion_limit": RefundLimits.SUBAGENT_RECURSION_LIMIT},
     )
     # endregion
 
     # region 委派成功且真实结果已回传时接收观察，否则拒绝采用模型回复
+    # 同时核对本次委派的成功回执和已回传模型的真实观察。
     if (
         # Host 已记录本次子任务的委派编号。
         delegation_id
@@ -257,12 +272,36 @@ async def investigate_order(
         )
     ):
         return evidence
-    emit("agent_observation_rejected")
+    emit(InvestigationEvent.AGENT_OBSERVATION_REJECTED.value)
     return None
     # endregion
 
 
 # 使用 Host 启动时读取的配置连接 MCP 和模型，执行只读调查并返回观察。
+@overload
+def execute_order(
+    step: InvestigationStep, trace_id: str, emit: Callable[..., None],
+    *, settings: AppConfig, allow_missing_shipping: bool = False,
+) -> OrderToolEvent | None:
+
+    # region 声明查单执行入口和对应的回执类型
+    ...
+    # endregion
+
+
+# 使用现有政策配置执行只读检索，返回本轮政策观察或无可信回执。
+@overload
+def execute_order(
+    step: PolicyStep, trace_id: str, emit: Callable[..., None],
+    *, settings: AppConfig, mode: PolicySearchMode = PolicySearchMode.CONSULTATION,
+) -> PolicyToolEvent | None:
+
+    # region 声明政策调查入口和对应的回执类型
+    ...
+    # endregion
+
+
+# 连接配置指定的模型和 MCP 后执行当前唯一只读步骤。
 def execute_order(
     step: InvestigationStep | PolicyStep, trace_id: str, emit: Callable[..., None],
     *, settings: AppConfig, mode: PolicySearchMode = PolicySearchMode.CONSULTATION, allow_missing_shipping: bool = False,
@@ -278,7 +317,7 @@ def execute_order(
         # endregion
 
         # region 建立 MCP 和 HTTP 连接并执行当前调查步骤
-        async with httpx.AsyncClient(trust_env=False) as http, open_mcp_client(
+        async with open_qwen_async_http_client() as http, open_mcp_client(
             mcp.url, token=mcp.read_token, read_timeout_seconds=read_timeout,
         ) as client:
 
@@ -290,7 +329,7 @@ def execute_order(
                 async def fetch_policy(request: PolicyQuery, event_id: str) -> PolicySearchResult:
 
                     # region 绑定 Host 选择的范围并关联服务端检索事件
-                    return await policy_tool.call(SearchPolicyRequest.model_construct(
+                    return await policy_tool.call(SearchPolicyRequest(
                         query=request.query, mode=mode, catalog_revision=step.catalog_revision,
                     ),
                         timeout=ConnectionLimits.POLICY_CALL_SECONDS, meta=mcp_correlation_meta(trace_id, event_id))
@@ -330,6 +369,6 @@ def execute_order(
         cause: BaseException = exc
         while isinstance(cause, BaseExceptionGroup) and len(cause.exceptions) == 1:
             cause = cause.exceptions[0]
-        emit("investigation_failed", error_type=type(cause).__name__)
+        emit(InvestigationEvent.INVESTIGATION_FAILED.value, error_type=type(cause).__name__)
         return None
     # endregion

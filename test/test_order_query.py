@@ -39,6 +39,20 @@ def test_result_cannot_leak_order_on_unavailable():
 def test_result_rejects_inconsistent_status(payload):
     with pytest.raises(ValidationError):
         OrderQueryResult.model_validate(payload)
+    with pytest.raises(ValidationError):
+        OrderQueryResult.from_mcp(payload)
+
+
+@pytest.mark.parametrize('missing', [True, False])
+def test_mcp_status_query_allows_missing_shipping_but_refund_investigation_rejects_it(missing):
+    order = {'order_id': 'DEMO-1001', 'payment_status': 'paid',
+             'refund_status': 'not_refunded', 'paid_amount_fen': 19900}
+    if not missing:
+        order['shipping_status'] = None
+    payload = {'status': 'found', 'order': order}
+    assert OrderQueryResult.from_mcp(payload, allow_missing_shipping=True).order.shipping_status is None
+    with pytest.raises(ValueError):
+        OrderQueryResult.from_mcp(payload)
 
 
 def test_database_failure_hides_details_and_returns_connection():
@@ -65,7 +79,7 @@ def test_order_statuses_round_trip_the_existing_payload():
         'shipping_status': 'unshipped', 'refund_status': 'not_refunded',
         'paid_amount_fen': 19900,
     }}
-    result = OrderQueryResult.model_validate(payload)
+    result = OrderQueryResult.from_mcp(payload)
     assert result.order is not None
     assert result.status is OrderQueryStatus.FOUND
     assert result.order.payment_status is PaymentStatus.PAID

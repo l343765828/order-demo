@@ -55,10 +55,9 @@ def answer_policy(
         ))
         retry_focus = decision.retry_query
         index = decision.source_index
+        # 只有模型返回有效的候选序号，才采用本次回执中对应的条目。
         if (
-            # 模型认为某个候选可直接回答消费者问题。
             index is not None
-            # 序号确实属于本次已返回的候选。
             and 0 <= index < len(candidates)
         ):
             selected = candidates[index]
@@ -82,13 +81,11 @@ def answer_policy(
                     answer = selected.text
                 case PolicyEntryType.FAQ:
                     answer = FAQ_REFERENCE_SUFFIX.sub("", selected.text.split("\n", 1)[-1]).strip()
+            # 正文必须有内容，消费者询问到账时还必须包含到账表述。
             if (
-                # 从候选中取得了可返回的正文。
                 answer
                 and (
-                    # 本轮问题没有明确询问款项到账。
                     not asks_about_funds_arrival(question)
-                    # 正文包含能回答到账问题的相关表述。
                     or FUNDS_ARRIVAL_TOPIC.search(answer) is not None
                 )
             ):

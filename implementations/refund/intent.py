@@ -116,6 +116,7 @@ def resolve_intent(
     if status_number_required:
         answer = current.strip().rstrip("。！! ")
         number = status_number_answer(raw)
+        # 状态补号必须是单独给出的一个未超长订单号。
         if (
             # 本轮只补充了一个订单编号。
             number is not None
@@ -150,6 +151,7 @@ def resolve_intent(
         decision = ConversationDecision(intent=ConversationIntent.MEMORY_REQUEST, order_id=None)
         # endregion
 
+    # 已有资格咨询待补号且消费者单独发来有效编号时，接续原咨询。
     elif (
         # 会话中有一条退款资格咨询正在等待消费者补充订单号。
         pending
@@ -201,6 +203,7 @@ def resolve_intent(
              order_id=selected.order_id, evidence=selected.order_id_evidence)
         decision = _policy_intent(current, selected)
         continuing_eligibility = selected.continues_eligibility_question
+        # 当轮只补号且仍有此前的资格咨询待办时，沿用已保存的问题。
         if (
             # 模型确认本轮是在补充原资格咨询的编号。
             continuing_eligibility
@@ -256,6 +259,7 @@ def resolve_intent(
                 for request in _REFUND_REQUEST_WORDS.finditer(unquoted)
                 if _REFUND_NON_DIRECTIVE_PREFIX.search(unquoted[:request.start()]) is None
             ]
+            # 引述、否定、政策前提或涉及金额及去向的限制均无法确认当轮授权。
             if (
                 # 没有消费者本轮独立发出的办理指令，引用、假设或转述不产生授权。
                 not directives
@@ -282,6 +286,7 @@ def resolve_intent(
                 for match in ORDER_NUMBER.finditer(unquoted)
                 if any(_binds_refund_order(unquoted, request, match) for request in directives)
             }
+            # 只接受与当轮办理指令绑定的唯一有效订单号。
             if (
                 # 消费者未指定唯一的演示订单。
                 len(candidates) != 1
@@ -373,6 +378,7 @@ def _policy_intent(current: str, selected: IntentDecision) -> ConversationDecisi
     # endregion
 
     # region 将先看条款和独立政策问题转入只读调查
+    # 明确要先看条款，或无法将办理与政策前提分开时，先调查政策。
     if (
         # 消费者把条款设为办理前提，或表示看完条款再决定。
         decision.policy_request is PolicyRequest.BEFORE_REFUND
@@ -394,6 +400,7 @@ def _policy_intent(current: str, selected: IntentDecision) -> ConversationDecisi
 
         # region 有政策前提时保留订单咨询的目标，通用政策问题无须补号
         decision.policy_request = PolicyRequest.BEFORE_REFUND
+        # 政策问题涉及指定订单，或消费者提到待澄清的订单时，保留订单咨询。
         if (
             # 消费者明确询问某笔订单，即使缺号也须追问。
             selected.intent is ConversationIntent.ORDER_QUESTION
@@ -405,6 +412,7 @@ def _policy_intent(current: str, selected: IntentDecision) -> ConversationDecisi
             decision.intent = ConversationIntent.POLICY_QUESTION
         # endregion
 
+    # 指定订单的政策问题需要先取得本人订单事实。
     if (
         # 需要按本人订单事实解释条款的适用性。
         decision.intent is ConversationIntent.ORDER_QUESTION
@@ -460,6 +468,7 @@ def _depends_on_policy(text: str) -> bool:
     # region 前段仍有政策或等待条件时不得采用后段问题来证明办理独立
     return _POLICY_REFERENCE.search(command) is not None or _DEFERRED_REFUND_WORDS.search(command) is not None
     # endregion
+
     # endregion
 
 
@@ -484,6 +493,8 @@ def _binds_refund_order(text: str, request: re.Match[str], order: re.Match[str])
 
     # region 指令本身包含订单号时直接绑定目标
     return True
+    # endregion
+
     # endregion
 
 

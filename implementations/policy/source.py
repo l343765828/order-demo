@@ -4,7 +4,6 @@ import re
 from hashlib import sha256
 from pathlib import Path
 
-from config.demo import DemoPolicy
 from model.policy.catalog import PolicyDocument, PolicyVersion
 from model.policy.search import PolicyEntry, policy_chunk_id
 from model.policy.status import PolicyEntryType
@@ -22,12 +21,10 @@ def read_policy_document(source: str, *, version: str) -> PolicyDocument:
     title = re.match(r'^# (\S[^\n]*)', header)
     document_ids = re.findall(r'^文档编号：[ \t]*(\S+)[ \t]*$', header, re.MULTILINE)
     versions = re.findall(r'^版本：[ \t]*(\S+)[ \t]*$', header, re.MULTILINE)
+    # 来源原件必须有合法标题、唯一文档号和与发布命令相符的版本。
     if (
-        # 文档未提供可供引用的标题。
         title is None
-        # 文档没有唯一身份。
         or len(document_ids) != 1
-        # 权威原件中的版本缺失、重复或与发布命令不一致。
         or versions != [version]
     ):
         raise ValueError('政策文档标头不匹配发布目标')
@@ -40,13 +37,10 @@ def read_policy_document(source: str, *, version: str) -> PolicyDocument:
     # endregion
 
 
-# 将文档分为带独立正文的条款和 FAQ；默认身份供演示源的既有验证脚本使用。
-def parse_policy(source: str, *, target: PolicyVersion | None = None,
-                 title: str = DemoPolicy.BASELINE_TITLE) -> list[PolicyEntry]:
+# 将文档分为带独立正文的条款和 FAQ，沿用原件标头给出的文档身份及标题。
+def parse_policy(source: str, *, target: PolicyVersion, title: str) -> list[PolicyEntry]:
 
     # region 确认每个条目标题均可识别
-    if target is None:
-        target = PolicyVersion(document_id=DemoPolicy.DOCUMENT_ID, version=DemoPolicy.BASELINE_VERSION)
     matches = list(_ENTRY_HEADING.finditer(source))
     if len(matches) != len(_ENTRY_PREFIX.findall(source)):
         raise ValueError('政策条目标题格式无效')

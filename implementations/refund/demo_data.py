@@ -1,12 +1,13 @@
 """初始化、装载和重置退款演示数据。"""
 
 from pathlib import Path
+from typing import Final
 
 from sqlalchemy import Connection, Engine
 
 from config import MySQLConfig
 from config.demo import CONSUMER_ID, DemoSeed
-from config.limits import ConnectionLimits
+from config.limits import ConnectionLimits, RefundTables
 from model.orders.record import DemoSeedOrderId, OrderFacts
 from model.orders.status import PaymentStatus, ShippingStatus
 from model.refund.status import RefundSource
@@ -14,7 +15,10 @@ from model.refund.submission import RefundReceipt
 from repositories.demo_data_repository import clear_refund_demo
 from repositories.order_repository import insert_order
 from repositories.refund_repository import insert_refund
-from utils.mysql import connection_config, mysql_connection
+from utils.mysql import connection_config, execute_mysql_schema, mysql_connection
+
+
+_SCHEMA: Final = Path(__file__).resolve().parents[2] / "model" / "schema.sql"
 
 
 # 使用独立管理连接创建数据库和当前版本的应用表。
@@ -29,13 +33,15 @@ def initialize_demo_database(mysql: MySQLConfig) -> None:
         )
         connection.select_db(mysql.database)
 
-        schema = Path(__file__).resolve().parents[2] / "model" / "schema.sql"
-        for statement in schema.read_text(encoding="utf-8-sig").split(";"):
-            if statement.strip():
-
-                # region 执行包含表定义的语句
-                cursor.execute(statement)
-                # endregion
+        # region 从配置中的表名生成原有表和外键定义
+        schema = _SCHEMA.read_text(encoding="utf-8-sig").format(
+            orders=RefundTables.ORDERS, sessions=RefundTables.SESSIONS, messages=RefundTables.MESSAGES,
+            summaries=RefundTables.SUMMARIES, follow_ups=RefundTables.ORDER_PREFERENCE_FOLLOW_UPS,
+            preferences=RefundTables.CONSUMER_PREFERENCES, refunds=RefundTables.REFUNDS,
+            dispatches=RefundTables.DISPATCHES,
+        )
+        execute_mysql_schema(cursor, schema)
+        # endregion
 
     # endregion
 
@@ -92,6 +98,7 @@ class MySQLSeedService:
         # region 插入订单与配套退款，异常交由调用方回滚
         for order in orders:
             inserted = insert_order(connection, order=order)
+            # 只在配套退款订单由本次装载创建时写入种子退款。
             if (
                 # 当前订单由本次种子装载首次插入。
                 inserted

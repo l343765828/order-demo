@@ -4,7 +4,7 @@ from typing import Final
 
 from sqlalchemy import Connection
 
-from config.demo import CONSUMER_PREFERENCES_TABLE
+from config.limits import RefundTables
 from model.refund.preference import ConsumerPreference, PreferenceKey, ResponseDetail
 from utils.sql_loader import load_sql
 
@@ -18,7 +18,7 @@ def get_preference(connection: Connection, *, consumer_id: str, key: PreferenceK
 
     # region 按消费者和偏好键读取并校验数据库记录
     row = connection.execute(
-        load_sql(_GET_PREFERENCE_SQL, preferences=CONSUMER_PREFERENCES_TABLE),
+        load_sql(_GET_PREFERENCE_SQL, preferences=RefundTables.CONSUMER_PREFERENCES),
         {"consumer_id": consumer_id, "preference_key": key.value},
     ).mappings().one_or_none()
     return ConsumerPreference.model_validate(dict(row)) if row is not None else None
@@ -30,7 +30,7 @@ def save_preference(connection: Connection, *, consumer_id: str, key: Preference
 
     # region 按消费者和偏好键插入或更新当前值
     connection.execute(
-        load_sql(_SAVE_PREFERENCE_SQL, preferences=CONSUMER_PREFERENCES_TABLE),
+        load_sql(_SAVE_PREFERENCE_SQL, preferences=RefundTables.CONSUMER_PREFERENCES),
         {"consumer_id": consumer_id, "preference_key": key.value, "value": value.value},
     )
     # endregion
@@ -41,7 +41,7 @@ def delete_preference(connection: Connection, *, consumer_id: str, key: Preferen
 
     # region 仅删除该消费者对应的偏好记录
     connection.execute(
-        load_sql(_DELETE_PREFERENCE_SQL, preferences=CONSUMER_PREFERENCES_TABLE),
+        load_sql(_DELETE_PREFERENCE_SQL, preferences=RefundTables.CONSUMER_PREFERENCES),
         {"consumer_id": consumer_id, "preference_key": key.value},
     )
     # endregion

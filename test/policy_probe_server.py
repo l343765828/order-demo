@@ -22,7 +22,7 @@ def empty_recall(backend, vector, mode, versions):
 if __name__ == '__main__':
     use_config(sys.argv[2])
     from implementations.policy.backend import PolicyBackend
-    from mcp_service.policy import search
+    from implementations.policy import search
     from model.policy.status import PolicySearchMode
 
     _recall = PolicyBackend.recall

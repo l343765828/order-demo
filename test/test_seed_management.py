@@ -1,7 +1,9 @@
+import json
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 from sqlalchemy.exc import SQLAlchemyError
@@ -60,6 +62,26 @@ def test_init_uses_the_independent_administration_connection(monkeypatch, capsys
     create_engine.assert_not_called()
 
 
+def test_init_renders_orders_table_and_foreign_keys_from_shared_name(monkeypatch):
+    from config import MySQLConfig
+    from config.limits import RefundTables
+    from implementations.refund import demo_data
+
+    mysql = MySQLConfig('db', 3306, 'demo', 'sample', 'isolated')
+    connection = MagicMock()
+    cursor = connection.cursor.return_value.__enter__.return_value
+    monkeypatch.setattr(RefundTables, 'ORDERS', 'isolated_orders')
+    monkeypatch.setattr(demo_data, 'mysql_connection', lambda *_, **__: nullcontext(connection))
+    monkeypatch.setattr(manage, 'load_config', lambda _: SimpleNamespace(mysql=mysql))
+    monkeypatch.setattr(sys, 'argv', ['manage.py', 'init'])
+
+    manage.main()
+    connection.select_db.assert_called_once_with('isolated')
+    statements = [call.args[0].strip() for call in cursor.execute.call_args_list]
+    assert any(statement.startswith('CREATE TABLE IF NOT EXISTS isolated_orders (') for statement in statements)
+    assert sum('REFERENCES isolated_orders(order_id)' in statement for statement in statements) == 2
+
+
 def test_reset_requires_explicit_database_config(monkeypatch, capsys):
     load_config = Mock(side_effect=AssertionError('reset without --config must not load the default database'))
     monkeypatch.setattr(manage, 'load_config', load_config)
@@ -70,3 +92,20 @@ def test_reset_requires_explicit_database_config(monkeypatch, capsys):
 
     assert error.value.code == 2
     assert '--config' in capsys.readouterr().err
+
+
+def test_seed_reports_invalid_config_before_opening_mysql(tmp_path, monkeypatch, capsys):
+    path = tmp_path / 'settings.json'
+    path.write_text(json.dumps({'mysql': {'host': '\t', 'port': 3306, 'user': 'test',
+                                         'password': 'fixture-private-password'}}), encoding='utf-8')
+    monkeypatch.setattr(sys, 'argv', ['manage.py', '--config', str(path), 'seed'])
+    create_engine = Mock()
+    monkeypatch.setattr(manage, 'create_mysql_engine', create_engine)
+
+    with pytest.raises(SystemExit) as error:
+        manage.main()
+
+    assert error.value.code == 1
+    assert 'mysql.host' in (diagnostic := capsys.readouterr().err)
+    assert 'fixture-private-password' not in diagnostic
+    create_engine.assert_not_called()

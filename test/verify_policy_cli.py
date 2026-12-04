@@ -24,7 +24,7 @@ from config import DEFAULT_PATH, load_config
 from config.demo import DemoPolicy
 from implementations.policy.backend import PolicyBackend
 from implementations.policy.answer import NO_EVIDENCE, POLICY_UNAVAILABLE
-from implementations.policy.source import SOURCE_PATH, parse_policy
+from implementations.policy.source import SOURCE_PATH, read_policy_document
 from implementations.policy.evidence import verify_policy_evidence
 from model.policy.evidence import PolicyEvidence
 from model.policy.search import PolicyEntry, PolicySearchResult, SearchPolicyRequest, policy_chunk_id
@@ -62,8 +62,8 @@ class Proxy(faults.Proxy):
             return super().do_POST()
         body = self.rfile.read(int(self.headers["Content-Length"]))
         documents = json.loads(body)["documents"]
-        wrong_faq = next(item.text for item in parse_policy(SOURCE_PATH.read_text(encoding="utf-8"))
-                         if item.clause_id == "FAQ-002")
+        baseline = read_policy_document(SOURCE_PATH.read_text(encoding="utf-8"), version=DemoPolicy.BASELINE_VERSION)
+        wrong_faq = next(item.text for item in baseline.entries if item.clause_id == "FAQ-002")
         if wrong_faq in documents:
             first = documents.index(wrong_faq)
             indexes = [first] + [i for i in range(len(documents)) if i != first]
@@ -187,7 +187,8 @@ def verify_eligibility_switch(settings, folder, turn, capture, publish, evidence
     prompt = "DEMO-1001 能退吗？"
     denied_prompt = "DEMO-1002 能退吗？"
     source = SOURCE_PATH.read_text(encoding="utf-8")
-    clauses = {item.clause_id: item.text.split("\n", 1)[1] for item in parse_policy(source)}
+    baseline = read_policy_document(source, version=DemoPolicy.BASELINE_VERSION)
+    clauses = {item.clause_id: item.text.split("\n", 1)[1] for item in baseline.entries}
     first_eligible_sentence = clauses["RF-003"].split("。", 1)[0] + "。"
     v2 = folder / "policy-v2.md"
     v2.write_text(source.replace("版本：1.0", "版本：2.0").replace("RF-003", "RF-083")
@@ -500,7 +501,9 @@ def main():
                 question = "演示退款的专用回执校验词是什么？"
                 answer = "专用回执校验词是青柚。"
                 shipped = "订单已经交给物流并发货了，还能申请退款吗？"
-                data = {item.clause_id: item.text for item in parse_policy(SOURCE_PATH.read_text(encoding="utf-8"))}
+                baseline = read_policy_document(SOURCE_PATH.read_text(encoding="utf-8"),
+                                                version=DemoPolicy.BASELINE_VERSION)
+                data = {item.clause_id: item.text for item in baseline.entries}
                 with (
                     isolated_policy_entries(isolated_settings, question, answer) as faq,
                     faults.model_proxy(settings, Proxy) as routed,

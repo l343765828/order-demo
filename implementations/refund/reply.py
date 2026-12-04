@@ -1,6 +1,7 @@
 """用已确认的业务结果生成确定性模拟退款回复。"""
 
 from collections.abc import Callable
+from typing import cast
 
 from config.limits import RefundLimits
 from implementations.orders.reply import UNAVAILABLE
@@ -38,8 +39,8 @@ def refund_reply(result: RefundResult, emit: Callable[..., None]) -> str:
     if receipt is None:
 
         # region 未取得原退款时按原因提示办理状态
-        assert result.reason is not None
-        return _REASON_REPLIES[result.reason]
+        # 退款结果模型保证没有原单的状态携带业务原因。
+        return _REASON_REPLIES[cast(RefundReason, result.reason)]
         # endregion
 
     # endregion

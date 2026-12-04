@@ -1,6 +1,7 @@
 """接续退款会话、执行当前轮调查并保存原文。"""
 
 from functools import partial
+from typing import cast
 from uuid import uuid4
 
 from config import AppConfig
@@ -17,7 +18,7 @@ from model.policy.status import PolicySearchMode
 from model.refund.flow import ExchangeMessage, InvestigationStep, OrderToolEvent, OrderTurn, PolicyStep, PolicyToolEvent
 from model.refund.order_preference import OrderPreferenceExtraction, OrderPreferenceFollowUpStage
 from model.refund.submission import RefundTurnSource
-from model.refund.status import ConversationRole
+from model.refund.status import ConversationRole, HostEvent
 from utils.events import log_event
 from utils.qwen_client import QwenChatOpenAI
 from workflows.refund import build_graph, load_refund_state, run_refund_turn
@@ -51,24 +52,21 @@ def run_cli(
     def investigate(step: InvestigationStep, trace_id: str) -> OrderToolEvent | None:
 
         # region 将已验证的查单步骤交给订单调查执行器
-        event = execute_order(step, trace_id, emit, settings=settings)
-        return event if isinstance(event, OrderToolEvent) else None
+        return execute_order(step, trace_id, emit, settings=settings)
         # endregion
 
     # 隔离查询可展示仍然可用的事实，退款调查使用完整契约。
     def investigate_status(step: InvestigationStep, trace_id: str) -> OrderToolEvent | None:
 
         # region 读取可用于状态展示的本人订单事实
-        event = execute_order(step, trace_id, emit, settings=settings, allow_missing_shipping=True)
-        return event if isinstance(event, OrderToolEvent) else None
+        return execute_order(step, trace_id, emit, settings=settings, allow_missing_shipping=True)
         # endregion
 
     # 将政策步骤交给 PolicyAgent，检索范围由外层图指定。
     def search(step: PolicyStep, trace_id: str, mode: PolicySearchMode) -> PolicyToolEvent | None:
 
         # region 按外层流程指定的范围执行政策调查
-        event = execute_order(step, trace_id, emit, settings=settings, mode=mode)
-        return event if isinstance(event, PolicyToolEvent) else None
+        return execute_order(step, trace_id, emit, settings=settings, mode=mode)
         # endregion
 
     # 核对发送节点所属的轮次确实来自当前进程正在处理的新用户输入。
@@ -90,7 +88,7 @@ def run_cli(
         restored, pending_nodes = load_refund_state(graph, session_id)
         trace_id = restored.trace_id if restored else None
         history = conversation.history()
-        emit("session_loaded", messages=len(history), checkpoint=restored is not None,
+        emit(HostEvent.SESSION_LOADED.value, messages=len(history), checkpoint=restored is not None,
              pending_nodes=list(pending_nodes))
     print(f"会话：{session_id}", flush=True)
     # endregion
@@ -134,11 +132,10 @@ def run_cli(
                 if preferences is not None:
 
                     # region 读取紧邻回复的待办并识别本轮意愿
+                    # 当前消息之前有助手回复时，才能查找该条回复关联的偏好待办。
                     if (
                         # 当前原文的序号前还有消息。
                         sequence > 1
-                        # 会话历史包含可核对的紧邻原文。
-                        and len(turn.history) >= 2
                         # 紧邻原文是助手发出的，不可能来自当前消费者。
                         and turn.history[-2].role is ConversationRole.ASSISTANT
                     ):
@@ -155,6 +152,7 @@ def run_cli(
 
                         # region 判断本轮可使用的授权与习惯原话
                         authorized = preferences.confirmed_messages(turn.history, preference_intent, previous, emit)
+                        # 当前消息没有形成确认授权，也没被识别为回答确认问题时，检查独立的长期请求。
                         if (
                             # 同会话问答没有形成有效授权。
                             not authorized
@@ -164,6 +162,7 @@ def run_cli(
 
                             # region 本轮没有有效问答时使用明确长期请求入口
                             authorized = preferences.authorized_messages(turn.history, preference_intent)
+                            # 长期请求紧接确认问题时，核查它能否独立成立。
                             if (
                                 # 模型把当轮识别成独立的未来要求。
                                 authorized
@@ -189,7 +188,7 @@ def run_cli(
                         if habit is not None:
 
                             # region 仅用已验证的习惯原话判断是否还需执行业务
-                            habit_quote = (preference_intent.habit_quote or "").strip()
+                            habit_quote = cast(str, preference_intent.habit_quote).strip()
                             # endregion
 
                         # endregion
@@ -197,6 +196,7 @@ def run_cli(
                     # endregion
 
                     # region 无需处理当轮长期授权或习惯时，识别独立的偏好管理请求
+                    # 消费者没有新设置授权或待确认习惯时，再识别偏好查看与删除。
                     if (
                         # 本轮没有需要发布的新设置。
                         not authorized
@@ -208,6 +208,7 @@ def run_cli(
                         management = preferences.management(turn.history[-1], emit)
                         # endregion
 
+                    # 保存新设置或管理现有偏好都按本轮原文分配顺序标识。
                     if (
                         # 新的长效设置已经获得可信授权。
                         authorized
@@ -225,19 +226,14 @@ def run_cli(
 
                 # region 独立顺序请求直接答复，其余请求使用现有业务流程
                 waiting = None
-                if (
-                    # 当前入口已启用偏好处理。
-                    preferences is not None
-                    # 消费者明确独立查看或删除本人偏好。
-                    and management is not None
-                    # 本轮原话已存入同一会话。
-                    and revision is not None
-                ):
+                if management is not None:
 
                     # region 读取或删除本人当前偏好并使用真实结果生成答复
-                    reply = preferences.manage(management, revision)
+                    # 管理操作由偏好服务识别，识别后已从本轮原文取得顺序标识。
+                    reply = cast(OrderPreferences, preferences).manage(management, cast(str, revision))
                     # endregion
 
+                # 可信授权覆盖整条本轮消息时，可直接确认偏好请求。
                 elif (
                     # 本轮存在经过核验的长期授权。
                     authorized
@@ -285,19 +281,21 @@ def run_cli(
                         waiting = OrderPreferenceFollowUpStage.ELIGIBILITY_NUMBER
                         # endregion
 
+                    # 本轮没有新习惯时，使用紧邻答复中的待办判断是否接续补号。
                     if (
                         # 本轮没有提出新的习惯。
                         habit is None
                         # 紧邻回复有偏好待办可供判断。
                         and previous is not None
-                        # 当前入口启用了顺序偏好处理。
-                        and preferences is not None
                     ):
 
                         # region 只有同类业务接续补号时才沿用此前的习惯
                         habit = continued_order_preference_habit(
-                            previous, state, status_number_reply=partial(preferences.status_number_reply, message, emit),
+                            previous, state,
+                            status_number_reply=partial(cast(OrderPreferences, preferences).status_number_reply,
+                                                        message, emit),
                         )
+                        # 接续此前习惯时，去掉模型带入本轮的旧临时偏好。
                         if (
                             # 本轮只是接续补号，习惯来自此前的短期待办。
                             habit is not None
@@ -314,6 +312,7 @@ def run_cli(
                     # endregion
 
                     # region 对真实订单状态结果应用本轮或已生效的展示顺序
+                    # 已接入偏好且查到本轮所咨询的本人订单，才评估展示优先项。
                     if (
                         # 隔离入口已注入完整偏好路径。
                         preferences is not None
@@ -340,15 +339,10 @@ def run_cli(
                 # endregion
 
                 # region 保存实际显示的答复及其对应的短期待办
-                if (
-                    # 当前入口已接入顺序偏好。
-                    preferences is not None
-                    # 本轮或刚接续的业务补号有待处理的习惯。
-                    and habit is not None
-                ):
+                if habit is not None:
 
                     # region 普通业务答复在前，必要时在末尾追加偏好问题
-                    question, follow_up = preferences.follow_up_reply(habit, waiting=waiting)
+                    question, follow_up = cast(OrderPreferences, preferences).follow_up_reply(habit, waiting=waiting)
                     reply = "\n".join(part for part in (reply, question) if part)
                     conversation.append(ExchangeMessage(role=ConversationRole.ASSISTANT, content=reply),
                                         order_preference_follow_up=follow_up)
@@ -365,31 +359,31 @@ def run_cli(
             # endregion
 
             # region 显示本轮答复
-            emit("turn_completed")
+            emit(HostEvent.TURN_COMPLETED.value)
             print(reply, flush=True)
             # endregion
 
             # region 答复发布后仅将本轮授权交给独立后台处理
+            # 已组装后台调度并确认本轮存在长期授权时才启动偏好提取。
             if (
-                # 隔离接入配置了偏好存储。
-                preferences is not None
                 # 当前入口已组装安排偏好提取的业务接口。
-                and preference_scheduler is not None
+                preference_scheduler is not None
                 # 本轮原话确有可信长期授权。
                 and authorized
-                # 授权绑定在已确认的消费者消息序号和时间上。
-                and revision is not None
             ):
                 trace_event = partial(log_event, session_id=session_id, trace_id=trace_id)
-                if preferences.reserve(revision, trace_event):
+                # 已授权的本轮消息经过偏好服务处理，并已取得顺序标识。
+                authorized_revision = cast(str, revision)
+                if cast(OrderPreferences, preferences).reserve(authorized_revision, trace_event):
 
                     # region 将登记成功的本轮授权快照交给偏好提取接口
                     preference_scheduler.schedule(OrderPreferenceExtraction(
-                        consumer_id=consumer_id, session_id=session_id, trace_id=trace_id, revision=revision,
+                        consumer_id=consumer_id, session_id=session_id, trace_id=trace_id, revision=authorized_revision,
                         messages=tuple(item.model_copy() for item in authorized),
                         current_original=message, scope_checked=scope_checked,
                     ))
                     # endregion
+
             # endregion
 
         # region 单条消息模式处理结束后退出

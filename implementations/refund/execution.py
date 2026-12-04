@@ -1,6 +1,7 @@
 """复核本次退款授权与事实，按确认顺序保存和单次执行。"""
 
 from collections.abc import Callable
+from typing import cast
 from uuid import uuid4
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -9,12 +10,13 @@ from config import AppConfig
 from implementations.refund import controlled_tools
 from implementations.refund.qualification import qualify_refund
 from interfaces.refund.storage import RefundDispatchService
-from model.orders.query import OrderQueryResult
+from model.orders.query import OrderDetails, OrderQueryResult
 from model.orders.status import OrderQueryStatus
 from model.refund.status import RefundEvent, RefundOutcome, RefundQualification, RefundReason
 from model.refund.submission import (
     AuthorizedRefundIntent, GetRefundResultRequest, PreparedRefund, RefundResult, SubmitMockRefundRequest,
 )
+from model.refund.tool_name import McpToolName
 
 
 # 固定节点共享的业务能力，绑定数据库、独立 MCP 配置和当前会话事件。
@@ -47,11 +49,14 @@ class RefundExecution:
         try:
             lookup = controlled_tools.read_refund(self.settings.mcp, request, trace_id)
             receipt = lookup.refund
-        except Exception:
+        except Exception as exc:
+            self.emit(RefundEvent.TOOL_FAILED.value, tool=McpToolName.GET_REFUND_RESULT.value,
+                      error_type=type(exc).__name__)
             receipt = None
         # endregion
 
         # region 已查到可信原单时记录确认结果，否则保留待核对
+        # 只用本次核对订单的实际退款记录确认结果。
         if (
             # 查询返回确切的原退款。
             receipt is not None
@@ -61,11 +66,15 @@ class RefundExecution:
             result = RefundResult(status=RefundOutcome.ALREADY_REFUNDED, refund=receipt)
         else:
             result = RefundResult(status=RefundOutcome.UNCONFIRMED, reason=RefundReason.RECEIPT_UNKNOWN)
+        # 只有已知提交键且本轮发生过发送尝试或找到原退款时才回写提交。
         if (
             # 知道要核对的是哪条提交。
             key is not None
             # 当前 Host 刚尝试发送，或已经查到了该订单原退款。
-            and (attempted or result.refund is not None)
+            and (
+                attempted
+                or result.refund is not None
+            )
         ):
             self._record(key, result)
         return result
@@ -76,16 +85,25 @@ class RefundExecution:
                   trace_id: str) -> RefundResult | None:
 
         # region 缺少可操作的本人订单时立即停止
-        order = order_result.order
-        if order_result.status is OrderQueryStatus.UNAVAILABLE:
-            return RefundResult(status=RefundOutcome.DENIED, reason=RefundReason.UNAVAILABLE_ORDER)
+        match order_result.status:
+            case OrderQueryStatus.UNAVAILABLE:
+
+                # region 查无可操作的本人订单时拒绝办理
+                return RefundResult(status=RefundOutcome.DENIED, reason=RefundReason.UNAVAILABLE_ORDER)
+                # endregion
+
+            case OrderQueryStatus.FAILED:
+
+                # region 查单服务失败时结束本次办理
+                return RefundResult(status=RefundOutcome.FAILED, reason=RefundReason.EXECUTION_UNAVAILABLE)
+                # endregion
+
+        # 查到状态的回执已经按共享模型校验，必定包含订单详情。
+        order = cast(OrderDetails, order_result.order)
+        # 订单事实缺失或不属于本轮授权目标时阻断办理。
         if (
-            # 查单服务没有确认取得本人订单。
-            order_result.status is not OrderQueryStatus.FOUND
-            # 订单服务未返回本人订单事实。
-            or order is None
             # 复核和办理必须基于完整订单事实。
-            or order.shipping_status is None
+            order.shipping_status is None
             # 返回的订单与本次明确授权不符。
             or order.order_id != authorization.order_id
         ):
@@ -101,6 +119,7 @@ class RefundExecution:
             if qualification is RefundQualification.ALREADY_REFUNDED:
                 return self._lookup(order.order_id, trace_id)
             return RefundResult(status=RefundOutcome.FAILED, reason=RefundReason.EXECUTION_UNAVAILABLE)
+        # 已有退款或未决提交时，先核对原结果。
         if (
             # 该订单已有退款记录。
             qualification is RefundQualification.ALREADY_REFUNDED
@@ -123,9 +142,10 @@ class RefundExecution:
         # region 用独立只读工具取得最新的订单事实
         try:
             return controlled_tools.read_order(self.settings.mcp, authorization.order_id, trace_id)
-        except Exception:
+        except Exception as exc:
 
             # region 独立查单失败时交给复核节点结束办理
+            self.emit(RefundEvent.TOOL_FAILED.value, tool=McpToolName.GET_ORDER.value, error_type=type(exc).__name__)
             return None
             # endregion
 
@@ -193,6 +213,7 @@ class RefundExecution:
 
         try:
             result = controlled_tools.send_refund(self.settings.mcp, request, prepared.trace_id, before_send=report_send)
+            # 退款单上的订单号与提交请求不一致时转入只读核对。
             if (
                 # 回执报告成功且携带退款记录。
                 result.refund is not None
@@ -200,15 +221,19 @@ class RefundExecution:
                 and result.refund.order_id != request.order_id
             ):
                 raise ValueError("退款回执订单不匹配")
-        except controlled_tools.RefundToolUnavailable:
+        except controlled_tools.RefundToolUnavailable as exc:
 
             # region 认证或发现失败且未发送时关闭本次提交
+            self.emit(RefundEvent.TOOL_FAILED.value, tool=McpToolName.SUBMIT_MOCK_REFUND.value,
+                      error_type=type(exc.__cause__ or exc).__name__)
             result = RefundResult(status=RefundOutcome.FAILED, reason=RefundReason.EXECUTION_UNAVAILABLE)
             # endregion
 
-        except Exception:
+        except Exception as exc:
 
             # region 已尝试发送且无可信回执时转入核对
+            self.emit(RefundEvent.TOOL_FAILED.value, tool=McpToolName.SUBMIT_MOCK_REFUND.value,
+                      error_type=type(exc).__name__)
             result = RefundResult(status=RefundOutcome.UNCONFIRMED, reason=RefundReason.RECEIPT_UNKNOWN)
             # endregion
 

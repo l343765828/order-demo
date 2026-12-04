@@ -3,6 +3,7 @@ import asyncio
 import json
 from threading import get_ident
 import uuid
+from unittest.mock import AsyncMock
 
 import httpx2
 import pytest
@@ -107,6 +108,18 @@ async def check_fault(fault, expected, resends, tmp_path):
 
 def test_discovery_allows_schema_variations(tmp_path):
     asyncio.run(check_discovery(tmp_path))
+
+
+@pytest.mark.parametrize("cursor", ["", "next-page"])
+def test_discovery_rejects_any_present_pagination_cursor(monkeypatch, cursor):
+    page = types.ListToolsResult(
+        tools=[types.Tool(name="probe_echo", input_schema=EchoInput.model_json_schema())],
+        next_cursor=cursor,
+    )
+    client = Client(streamable_http_client("http://127.0.0.1/mcp"))
+    monkeypatch.setattr(client, "list_tools", AsyncMock(return_value=page))
+    with pytest.raises(ValueError, match="unpaginated catalog"):
+        asyncio.run(bind_echo(client))
 
 
 async def check_discovery(tmp_path):
@@ -236,6 +249,17 @@ def test_decorated_tools_keep_the_service_contract(monkeypatch, capsys):
         assert policy_result.event_id == policy_event and policy_result.candidates == [candidate]
         assert policy_result.catalog_revision == 7
         assert policy_result.candidates[0].entry_type is PolicyEntryType.POLICY
+
+        def unavailable(_settings):
+            raise TimeoutError("fixture private backend detail")
+
+        monkeypatch.setattr(backend, "PolicyBackend", unavailable)
+        failed = request("tools/call", {
+            "name": "search_policy", "arguments": {"query": "refund", "mode": "consultation"},
+        }, request_id=6)
+        failed_result = PolicySearchResult.from_mcp(failed["structuredContent"])
+        assert failed_result.status is PolicySearchStatus.FAILED
+        assert failed_result.candidates == [] and failed_result.catalog_revision is None
         key = "verification-key"
         tool_event = str(uuid.uuid4())
         arguments = {"order_id": "DEMO-1001", "idempotency_key": key, "consumer_id": "DEMO-USER-02"}
@@ -251,7 +275,11 @@ def test_decorated_tools_keep_the_service_contract(monkeypatch, capsys):
         (GetRefundResultRequest(order_id="DEMO-1001", idempotency_key=key), CONSUMER_ID),
         (SubmitMockRefundRequest(order_id="DEMO-1001", idempotency_key=key), CONSUMER_ID),
     ]
-    events = [json.loads(line) for line in capsys.readouterr().err.splitlines() if line.startswith("{")]
+    output = capsys.readouterr().err
+    assert "fixture private backend detail" not in output
+    events = [json.loads(line) for line in output.splitlines() if line.startswith("{")]
+    policy_error, = [event for event in events if event["event"] == "mcp_search_policy" and event["status"] == "failed"]
+    assert policy_error["error_type"] == "TimeoutError" and policy_error["policy_event_id"] == failed_result.event_id
     assert [event["reason"] for event in events if event["event"] == "mcp_tool_rejected"] == [
         "bad_arguments", "bad_arguments", "unknown_tool", "write_forbidden",
     ]

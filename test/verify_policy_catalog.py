@@ -29,7 +29,7 @@ from implementations.policy.catalog import MySQLPolicyCatalog, PolicyPublication
 from implementations.policy.evidence import verify_policy_evidence
 from implementations.policy.publish import publish_policy
 from implementations.policy.source import SOURCE_PATH, read_policy_document
-from mcp_service.policy.search import search_policy
+from implementations.policy.search import search_policy
 from utils.mysql import connection_config
 from model.policy.catalog import (
     PolicyPublicationApproval, PolicyVersion, PolicyWriteState, PublicationStatus, QualificationConfirmation,
@@ -96,7 +96,16 @@ def host(config):
         Thread(target=pump, daemon=True).start()
         try:
             session_line = output.get(timeout=45)
-            assert session_line and session_line.startswith('会话：'), session_line
+            if session_line is None:
+                exit_code = process.wait(timeout=15)
+                log.seek(0)
+                stderr = log.read().decode('utf-8', errors='replace')
+                stages = [row['event'] for row in read_events(stderr)]
+                diagnostic = next((line for line in stderr.splitlines() if line.startswith((
+                    '无法加载配置', '查单长期偏好的 Mem0 初始化失败', '无法启动线程池', '无法运行查单 Host',
+                ))), '')
+                raise AssertionError(f'Host exited before opening a session: {exit_code}, {stages}, {diagnostic}')
+            assert session_line.startswith('会话：'), session_line
 
             def turn(question, expected):
                 process.stdin.write(question + '\n')
@@ -135,7 +144,7 @@ async def check_receipts(settings, catalog, index, update, turn, evidence, probe
             (DOC, '1.0'), (DemoPolicy.DOCUMENT_ID, '1.0')}, both.model_dump(mode='json')
         first_reply = await asyncio.to_thread(turn, QUESTION, '《模拟退款回执补充政策》1.0 版 FAQ-001')
         assert FAQ_ANSWER_V1 in first_reply
-        eligibility = await asyncio.to_thread(turn, 'DEMO-1001 能退吗？', '1.0 版 RF-003')
+        eligibility = await asyncio.to_thread(turn, 'DEMO-1001 能退吗？请附上适用的正式退款条款。', '1.0 版 RF-003')
         assert '已支付、未发货且尚未退款' in eligibility
         clause = next(item for item in both.candidates if item.clause_id == 'RF-003')
         assert clause.text.split('\n', 1)[1].split('。', 1)[0] in eligibility
@@ -384,7 +393,7 @@ def main():
     namespace = 'order_demo_policy05_' + uuid4().hex[:12]
     evidence = []
     with isolated_order_database(args.config) as (order_config, _), tempfile.TemporaryDirectory() as folder, pymysql.connect(
-        autocommit=True, **connection_config(),
+        autocommit=True, **connection_config(load_config(args.config).mysql),
     ) as db, db.cursor() as cursor:
         cursor.execute('SELECT VERSION()')
         version = cursor.fetchone()[0]

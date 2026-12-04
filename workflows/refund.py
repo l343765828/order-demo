@@ -10,6 +10,7 @@ from openai import OpenAIError
 from implementations.refund.execution import RefundExecution
 from interfaces.refund.decision import Decide
 from model.refund.flow import OrderFlowNode, OrderState, OrderTurn, PolicyStep
+from model.refund.status import InvestigationEvent
 from utils.checkpoint import thread_config
 from workflows.refund_nodes import (
     InvestigateOrder, SearchPolicy, create_investigation_nodes, investigation_failure,
@@ -37,6 +38,7 @@ def build_graph(
     # endregion
 
     # region 定义路由，已有回复时结束，否则创建条件边，进入指定节点
+    # 添加条件边，使已给出本轮答复的来源节点直接结束。
     def connect_or_finish(source: OrderFlowNode, target: OrderFlowNode) -> None:
 
         # region 将来源节点连到下一节点或流程终点
@@ -58,11 +60,11 @@ def build_graph(
         def run_node(state: OrderState, node=node, name=name) -> dict:
 
             # region 节点执行失败时记录错误并按当前调查路径生成降级回复
-            emit("graph_node", node=name.value)
+            emit(InvestigationEvent.NODE.value, node=name.value)
             try:
                 update = node(state)
             except (ValueError, OpenAIError) as exc:
-                emit("node_failed", node=name.value, error_type=type(exc).__name__)
+                emit(InvestigationEvent.NODE_FAILED.value, node=name.value, error_type=type(exc).__name__)
                 update = investigation_failure(name, state, emit)
             # endregion
 
@@ -91,8 +93,9 @@ def build_graph(
             return END
             # endregion
 
+        # 尚有只读政策步骤时继续调查，缺少计划的已准备快照仍走办理核对。
         if (
-            # 本轮已有调查计划。
+            # 当前快照包含可继续执行的计划。
             state.plan is not None
             # 当前步骤须继续进行只读政策调查。
             and isinstance(state.plan.steps[state.step_index], PolicyStep)

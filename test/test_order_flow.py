@@ -10,10 +10,11 @@ from pydantic import Field, ValidationError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from implementations.refund.investigation import investigate_order
-from model.refund.flow import ExchangeMessage, InvestigationStep, OrderState, OrderToolEvent, OrderTurn
+from model.refund.flow import ExchangeMessage, InvestigationStep, OrderState, OrderToolEvent, OrderTurn, PolicyStep
 from model.refund.intent import IntentDecision
 from workflows.refund import build_graph, load_refund_state, run_refund_turn
 from model.orders.query import GetOrderRequest, OrderQueryResult
+from model.policy.search import PolicySearchResult
 from model.refund.status import ConversationIntent, OrderGoal, ReplanAction
 
 
@@ -239,6 +240,30 @@ def test_order_agent_requires_real_observation_and_bounds_calls(worker_calls, se
         assert observation is not None and observation.result.status is OrderQueryStatus.UNAVAILABLE
     else:
         assert observation is None
+
+
+@pytest.mark.parametrize("args", [{}, {"query": "模型改写的检索词"}])
+def test_policy_agent_uses_only_the_host_bound_query(args):
+    step = PolicyStep(step_id="policy", kind="retrieve_policy", query="本人订单退款资格。\n请核实正式条款。",
+                      depends_on=[], completion="取得政策回执")
+    model = ScriptedModel(responses=[
+        AIMessage(content="", tool_calls=[task("policy-agent")]),
+        AIMessage(content="", tool_calls=[{"name": "search_policy", "args": args, "id": "search"}]),
+        AIMessage(content="DONE"),
+        AIMessage(content="DONE"),
+    ])
+    queries = []
+
+    async def fetch(request, event_id):
+        queries.append(request.query)
+        return PolicySearchResult(status="ok", event_id=event_id, catalog_revision=1, candidates=[])
+
+    observation = asyncio.run(investigate_order(model, step, "trace", fetch, lambda *a, **kw: None))
+    if args:
+        assert observation is None and queries == []
+    else:
+        assert observation.query == step.query and queries == [step.query]
+        assert observation.result.catalog_revision == 1
 
 
 def test_supervisor_cannot_delegate_to_default_or_execute():

@@ -6,56 +6,73 @@ from pathlib import Path
 from typing import Annotated, Final
 from urllib.parse import urlsplit
 
-from pydantic import (AfterValidator, AnyHttpUrl, ConfigDict, NonNegativeInt, PositiveInt, StringConstraints,
+from pydantic import (AfterValidator, AnyHttpUrl, ConfigDict, Field, NonNegativeInt, PositiveInt, StringConstraints,
                       TypeAdapter, ValidationError)
 
 from config.demo import DEMO_DATABASE
-from config.limits import ConnectionLimits, ExecutorPool, OrderPreferenceLimits, PolicyLimits
+from config.limits import ConnectionLimits, ExecutorPool, MilvusSettings, OrderPreferenceLimits, PolicyLimits
 from model.base import StrictModel
 
-DEFAULT_PATH = Path(__file__).with_name("local.json")
+DEFAULT_PATH: Final = Path(__file__).with_name("local.json")
 _config_path = DEFAULT_PATH
 _ORDER_PREFERENCE_PREFIX_FIELD: Final = "order_preference_collection_prefix"
 _EXECUTORS_FIELD: Final = "executors"
+_DEFAULT_MCP_LISTEN_HOST: Final = "127.0.0.1"
+
+# 校验 HTTP 地址并保留配置中的完整请求路径。
+def _validate_http_url(value: str) -> str:
+
+    # region 校验 HTTP 地址并返回原始地址
+    TypeAdapter(AnyHttpUrl).validate_python(value)
+    return value
+    # endregion
+
+
+ModelURL = Annotated[str, StringConstraints(strict=True, pattern=r"(?i)^https?://[^/\\\x00-\x20\x7f\s?#]+[^\\\x00-\x20\x7f\s]*$"),
+                     AfterValidator(_validate_http_url)]
+_RequiredText = Annotated[str, StringConstraints(strict=True, min_length=1, pattern=r"\S")]
+_HostName = Annotated[str, StringConstraints(strict=True, pattern=r"^[^\s\x00-\x1f\x7f]+$")]
+_MySQLDatabase = Annotated[_RequiredText, Field(max_length=ConnectionLimits.MYSQL_DATABASE_NAME_MAX_CHARS,
+                                               pattern=r"^[^\x00]*[^ \x00]$")]
+_MilvusCollection = Annotated[str, StringConstraints(strict=True, max_length=MilvusSettings.COLLECTION_NAME_MAX_CHARS,
+                                                     pattern=MilvusSettings.COLLECTION_NAME_PATTERN)]
+_TCPPort = Annotated[int, Field(strict=True, ge=1, le=ConnectionLimits.TCP_MAX_PORT)]
+_MCPToken = Annotated[str, StringConstraints(strict=True, min_length=ConnectionLimits.MCP_TOKEN_MIN_CHARS,
+                                             pattern=r"^[!-~]+$")]
 
 
 # 保存 MySQL 主机、端口和连接账号配置。
 @dataclass(frozen=True)
 class MySQLConfig:
+    __pydantic_config__ = ConfigDict(extra="forbid")
+
     # 保存订单、退款模拟记录和会话数据的 MySQL 主机地址。
-    host: str
+    host: _HostName
     # 应用连接 MySQL 使用的 TCP 端口。
-    port: int
+    port: _TCPPort
     # 应用连接 MySQL 使用的数据库账号。
-    user: str
+    user: _RequiredText
     # 数据库账号的连接密码，从本地配置读取。
-    password: str
+    password: Annotated[str, StringConstraints(strict=True, min_length=1)]
     # 订单、会话和检查点所在库，隔离验收可指向专用库。
-    database: str = DEMO_DATABASE
+    database: _MySQLDatabase = DEMO_DATABASE
 
 
 # 保存 MCP 服务地址、监听端口和只读访问凭据。
 @dataclass(frozen=True)
 class MCPConfig:
+    __pydantic_config__ = ConfigDict(extra="forbid")
+
     # Host 调用独立 MCP 查单和政策检索服务的地址。
-    url: str
+    url: ModelURL
     # MCP 服务启动时监听的 TCP 端口。
-    port: int
+    port: _TCPPort
     # MCP 服务用于验证只读调用的 Bearer 凭据。
-    read_token: str
+    read_token: _MCPToken
     # MCP 服务的监听地址，默认只接受本机连接。
-    host: str = "127.0.0.1"
+    host: _HostName = _DEFAULT_MCP_LISTEN_HOST
     # 固定执行节点和 MCP Server 共用的独立凭据。为空时保持只读运行。
-    write_token: str | None = None
-
-
-# 校验 HTTP 地址并保留用户填写的完整请求路径。
-def _validate_model_url(value: str) -> str:
-
-    # region 校验模型服务地址并返回原始地址
-    TypeAdapter(AnyHttpUrl).validate_python(value)
-    return value
-    # endregion
+    write_token: _MCPToken | None = None
 
 
 # 拒绝会使 HTTP 客户端从 Qwen 地址生成认证头的用户信息。
@@ -68,8 +85,6 @@ def _validate_qwen_url(value: str) -> str:
     # endregion
 
 
-ModelURL = Annotated[str, StringConstraints(pattern=r"(?i)^https?://[^/\\\x00-\x20\x7f\s?#]+[^\\\x00-\x20\x7f\s]*$"),
-                     AfterValidator(_validate_model_url)]
 ModelName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
@@ -114,14 +129,16 @@ class RerankerConfig(StrictModel):
 # 保存政策检索使用的 Milvus 与发布目录连接配置。
 @dataclass(frozen=True)
 class PolicyConfig:
+    __pydantic_config__ = ConfigDict(extra="forbid")
+
     # 保存并检索退款政策向量的 Milvus 服务地址。
     milvus_uri: str
     # 连接 Milvus 政策集合所需的访问凭据。
     milvus_token: str
     # 政策目录所在的 MySQL 数据库，隔离验收时与独立集合配套配置。
-    catalog_database: str = PolicyLimits.CATALOG_DATABASE
+    catalog_database: _MySQLDatabase = DEMO_DATABASE
     # 政策索引集合，与上述目录配套管理。
-    milvus_collection: str = PolicyLimits.MILVUS_COLLECTION_NAME
+    milvus_collection: _MilvusCollection = PolicyLimits.MILVUS_COLLECTION_NAME
 
 
 # 保存一个命名线程池的并发与等待容量。
@@ -134,6 +151,9 @@ class ExecutorConfig(StrictModel):
     queue_capacity: NonNegativeInt
 
 
+_MYSQL_CONFIG = TypeAdapter(MySQLConfig)
+_MCP_CONFIG = TypeAdapter(MCPConfig)
+_POLICY_CONFIG = TypeAdapter(PolicyConfig)
 _EXECUTOR_CONFIGS = TypeAdapter(dict[str, ExecutorConfig])
 
 
@@ -148,7 +168,7 @@ class AppConfig:
     qwen: QwenConfig
     # 政策检索和发布所需的后端配置，未提供时为 None。
     policy: PolicyConfig | None = None
-    # Host 保存最终政策事件的目录。为空时暂停新写入，原结果仍可查询。
+    # 旧流程的政策事件目录，只保留读取已有运行配置的兼容字段。
     refund_policy_events_dir: str | None = None
     # 用于政策编码和查单长期偏好的模型，启动对话或启用政策时必填。
     embedding: EmbeddingConfig | None = None
@@ -160,16 +180,6 @@ class AppConfig:
     executors: dict[str, ExecutorConfig] = field(default_factory=dict)
 
 
-# 校验 MCP 凭据为足够长且可安全放入 HTTP 请求头的字符串。
-def _valid_mcp_token(token: object) -> bool:
-
-    # region 核对长度、ASCII 编码及可见字符
-    return isinstance(token, str) and len(token) >= ConnectionLimits.MCP_TOKEN_MIN_CHARS and all(
-        "!" <= character <= "~" for character in token
-    )
-    # endregion
-
-
 # 校验 Milvus 连接地址的格式，保留 SDK 支持的本地文件和 Unix 套接字地址。
 def _valid_milvus_uri(value: object) -> bool:
 
@@ -178,18 +188,26 @@ def _valid_milvus_uri(value: object) -> bool:
         return False
     # endregion
 
-    # region 校验 SDK 支持的地址形式
+    # region 保留 SDK 支持的本地数据库文件
     if value.endswith(".db"):
         return True
+    # endregion
+
+    # region 校验套接字或网络地址，拒绝解析器会移除的空白及控制字符
     try:
         address = urlsplit(value)
-        if address.scheme == "unix":
+        if value.startswith("unix:"):
 
             # region Unix 套接字须显式指定路径
             return bool(address.path)
             # endregion
 
-        return address.scheme in ("http", "https", "tcp") and bool(address.hostname) and address.port != 0
+        return (
+            re.search(r"[\s\\\x00-\x1f\x7f]", value) is None
+            and address.scheme in ("http", "https", "tcp")
+            and bool(address.hostname)
+            and address.port != 0
+        )
     except ValueError:
 
         # region 无法解析主机或端口时拒绝配置
@@ -215,6 +233,7 @@ def load_config(path: str | Path | None = None, *, require_order_preferences: bo
             raise ValueError
             # endregion
 
+        # 启动消费者对话或声明了政策后端时，Milvus 地址和凭据是必填配置。
         if (
             # 当前命令需要处理消费者对话。
             require_order_preferences
@@ -228,6 +247,7 @@ def load_config(path: str | Path | None = None, *, require_order_preferences: bo
                 if not _valid_milvus_uri(policy.get("milvus_uri")):
                     invalid_fields.append("policy.milvus_uri")
                 token = policy.get("milvus_token")
+                # 缺少非空文本凭据时，报告 Milvus 凭据字段。
                 if (
                     # Milvus 凭据缺失或不是文本。
                     not isinstance(token, str)
@@ -262,6 +282,7 @@ def load_config(path: str | Path | None = None, *, require_order_preferences: bo
             # endregion
 
         prefix = data.get(_ORDER_PREFERENCE_PREFIX_FIELD)
+        # 对话入口所需或部署显式提供的集合前缀必须符合命名约定。
         if (
             (
                 # 对话模式必须显式选择集合。
@@ -289,6 +310,7 @@ def load_config(path: str | Path | None = None, *, require_order_preferences: bo
         # region 校验命名池及对话所需的记忆池
         section = _EXECUTORS_FIELD
         executors = _EXECUTOR_CONFIGS.validate_python(data.get(section, {}), strict=True)
+        # 消费者对话缺少用于登记已受理偏好的记忆池配置。
         if (
             # 当前入口需要处理消费者对话。
             require_order_preferences
@@ -304,88 +326,43 @@ def load_config(path: str | Path | None = None, *, require_order_preferences: bo
         # endregion
 
         # region 构造配置对象并校验外部模型参数
+        section = "mysql"
+        mysql = _MYSQL_CONFIG.validate_python(data.get(section))
+        section = "mcp"
+        mcp = _MCP_CONFIG.validate_python(data.get(section))
         section = "qwen"
-        qwen = QwenConfig.model_validate(data[section])
+        qwen = QwenConfig.model_validate(data.get(section))
         section = "embedding"
         embedding_config = EmbeddingConfig.model_validate(data[section]) if section in data else None
         section = "reranker"
         reranker = RerankerConfig.model_validate(data[section]) if section in data else None
-        config = AppConfig(mysql=MySQLConfig(**data["mysql"]), mcp=MCPConfig(**data["mcp"]),
-                           qwen=qwen,
-                           policy=PolicyConfig(**data["policy"]) if "policy" in data else None,
-                           embedding=embedding_config, reranker=reranker,
-                           refund_policy_events_dir=data.get("refund_policy_events_dir"),
-                           order_preference_collection_prefix=prefix, executors=executors)
+        section = "policy"
+        policy_config = _POLICY_CONFIG.validate_python(data[section]) if section in data else None
         # endregion
 
-        # region 校验 MySQL 和 MCP 连接字段及端口
-        if (
-            # 必填连接或凭据字段中有值不是非空字符串。
-            not all(
-                (
-                    # 连接配置字段使用字符串。
-                    isinstance(value, str)
-                    # 必填字段已填写。
-                    and value
-                )
-                for value in (
-                    config.mysql.host, config.mysql.user, config.mysql.password, config.mcp.url,
-                    config.mysql.database, config.mcp.read_token, config.mcp.host,
-                )
-            )
-            # MySQL 端口未配置为整数。
-            or type(config.mysql.port) is not int
-            # MySQL 端口不在有效范围内。
-            or not 1 <= config.mysql.port <= 65535
-            # MCP 服务端口未配置为整数。
-            or type(config.mcp.port) is not int
-            # MCP 服务端口不在有效范围内。
-            or not 1 <= config.mcp.port <= 65535
-        ):
-            raise ValueError
+        # region 配置了政策后端时要求显式填写两种模型
+        if policy_config is not None:
+            if embedding_config is None:
+                invalid_fields.append("embedding")
+            if reranker is None:
+                invalid_fields.append("reranker")
         # endregion
 
-        # region 启用政策时校验连接字段和模型配置的完整性
-        if (
-            # 已提供可选的政策检索配置。
-            config.policy is not None
-            # 向量库配置不完整，或未提供政策所需的两个模型。
-            and (
-                # 政策目录或集合没有填写为有效文本。
-                not all(
-                    isinstance(value, str) and value.strip()
-                    for value in (config.policy.catalog_database, config.policy.milvus_collection)
-                )
-                # 未提供用于政策编码的模型。
-                or config.embedding is None
-                # 未提供用于候选重排的模型。
-                or config.reranker is None
-            )
-        ):
-            raise ValueError
+        # region 核对执行凭据与历史配置字段
+        if mcp.write_token == mcp.read_token:
+            invalid_fields.append("mcp.write_token")
+        events_dir = data.get("refund_policy_events_dir")
+        if events_dir is not None:
+            section = "refund_policy_events_dir"
+            events_dir = TypeAdapter(_RequiredText).validate_python(events_dir)
         # endregion
 
-        # region 校验 MCP 凭据后返回配置
-        if (
-            # 只读凭据格式不适合 HTTP 认证。
-            not _valid_mcp_token(config.mcp.read_token)
-            # 已启用执行身份但凭据不合规或与只读凭据相同。
-            or (
-                # 配置启用了 MCP 受控执行。
-                config.mcp.write_token is not None
-                # 两个身份未形成独立的有效凭据。
-                and (not _valid_mcp_token(config.mcp.write_token) or config.mcp.write_token == config.mcp.read_token)
-            )
-            # 配置提供了无效的政策事件目录。
-            or (
-                # Host 配置了关键事件的保存目录。
-                config.refund_policy_events_dir is not None
-                # 目录值不是可用的非空路径文本。
-                and (not isinstance(config.refund_policy_events_dir, str) or not config.refund_policy_events_dir.strip())
-            )
-        ):
+        # region 报告缺失或无效字段，完整配置可用于当前入口组装
+        if invalid_fields:
             raise ValueError
-        return config
+        return AppConfig(mysql=mysql, mcp=mcp, qwen=qwen, policy=policy_config, embedding=embedding_config,
+                         reranker=reranker, refund_policy_events_dir=events_dir,
+                         order_preference_collection_prefix=prefix, executors=executors)
         # endregion
 
     except ValidationError as exc:
@@ -411,5 +388,5 @@ def use_config(path: str | Path | None) -> None:
 
     # region 设置后续加载配置时使用的路径，未指定时恢复默认路径
     global _config_path
-    _config_path = Path(path) if path else DEFAULT_PATH
+    _config_path = Path(path) if path is not None else DEFAULT_PATH
     # endregion

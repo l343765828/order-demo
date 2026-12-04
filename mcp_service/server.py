@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, ExitStack, contextmanager
 from enum import StrEnum
 from hmac import compare_digest
-from typing import Any
+from typing import Any, Final
 from uuid import UUID, uuid4
 
 import uvicorn
@@ -21,15 +21,15 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from config import AppConfig, load_config
 from config.demo import CONSUMER_ID
-from config.limits import McpCorrelationField, PolicyLimits
+from config.limits import McpCorrelationField
 from implementations.orders.query import MySQLOrderQueryService
+from implementations.policy import search
 from implementations.policy.catalog import MySQLPolicyCatalog
 from implementations.refund.transactions import MySQLRefundTransactionService
 from interfaces.orders.query import OrderQueryService
 from interfaces.policy.catalog import PolicyCatalogReader
 from interfaces.policy.search import PolicySearchBackend
 from interfaces.refund.storage import RefundTransactionService
-from mcp_service.policy import search
 from model.orders.query import GetOrderRequest, OrderQueryId
 from model.policy.search import PolicyCatalogRevision, PolicyQueryText, PolicySearchResult, PolicySearchScope
 from model.policy.status import PolicySearchStatus
@@ -39,6 +39,8 @@ from model.refund.submission import (
 )
 from utils.database import create_mysql_engine
 from utils.events import log_event
+
+_SERVER_NAME: Final = "order-demo"
 
 
 # 将有效的事件标识规范为 UUID 字符串，无效时返回空值。
@@ -95,6 +97,7 @@ class _OrderMcpServer(MCPServer):
         except ToolError as exc:
 
             # region 缺少请求上下文或发生非预期工具错误时继续抛出
+            # 仅在存在可记录的请求上下文且错误确属预期工具拒绝时生成拒绝响应。
             if (
                 # 无法从调用上下文取得本次 MCP 请求信息。
                 context is None
@@ -107,10 +110,9 @@ class _OrderMcpServer(MCPServer):
             # region 按拒绝原因记录未知工具或无效查单参数并返回工具错误
             ctx = context.request_context
             match exc.__cause__:
-                case None if name != McpToolName.SUBMIT_MOCK_REFUND.value:
-                    _log_tool_event(_McpEvent.TOOL_REJECTED, ctx, reason=_RejectionReason.UNKNOWN_TOOL.value)
                 case None:
-                    pass
+                    # SDK 对未注册工具直接抛出 ToolError，未附底层异常。
+                    _log_tool_event(_McpEvent.TOOL_REJECTED, ctx, reason=_RejectionReason.UNKNOWN_TOOL.value)
                 case ValidationError() if name == McpToolName.GET_ORDER.value:
                     _log_tool_event(_McpEvent.TOOL_REJECTED, ctx, reason=_RejectionReason.BAD_ARGUMENTS.value)
                 case ValidationError():
@@ -131,7 +133,7 @@ def make_app(
 ) -> ASGIApp:
 
     # region 初始化 MCP 服务和只读工具注解
-    server = _OrderMcpServer("order-demo")
+    server = _OrderMcpServer(_SERVER_NAME)
     read_only = types.ToolAnnotations(read_only_hint=True)
     expected = f"Bearer {token}".encode("ascii")
     if write_token == token:
@@ -164,6 +166,7 @@ def make_app(
 
         # region 调查身份或缺少执行身份时拒绝调用
         context = ctx.request_context
+        # 退款写入只允许携带独立执行凭据的 HTTP 请求。
         if (
             # 服务未配置受控执行身份。
             expected_write is None
@@ -218,11 +221,16 @@ def make_app(
             with open_backend() as backend:
                 result = search.search_policy(query, mode, backend, catalog=policy_catalog,
                                               catalog_revision=catalog_revision)
-        except Exception:
+        except Exception as exc:
 
-            # region 后端发生异常时生成失败结果和空候选
+            # region 后端初始化或关闭失败时记录异常类型并返回失败回执
             result = PolicySearchResult(status=PolicySearchStatus.FAILED, event_id=str(uuid4()),
                                         candidates=[], catalog_revision=None)
+            _log_tool_event(_McpEvent.SEARCH_POLICY, ctx.request_context, status=result.status.value,
+                            policy_event_id=result.event_id, mode=mode.value,
+                            requested_catalog_revision=catalog_revision, catalog_revision=None,
+                            error_type=type(exc).__name__)
+            return result
             # endregion
 
         # endregion
@@ -247,6 +255,7 @@ def make_app(
         # region Authorization 请求头缺失、重复或凭据不匹配时返回 401
         if scope["type"] == "http":
             headers = Headers(scope=scope).getlist("authorization")
+            # HTTP 请求必须且只能提供一个有效的调查或执行凭据。
             if (
                 # HTTP 请求缺少 Authorization 请求头或重复提供了该请求头。
                 len(headers) != 1
@@ -296,7 +305,7 @@ def open_app(settings: AppConfig) -> Iterator[ASGIApp]:
     with ExitStack() as resources:
         engine = create_mysql_engine(settings.mysql)
         resources.callback(engine.dispose)
-        database = settings.policy.catalog_database if settings.policy is not None else PolicyLimits.CATALOG_DATABASE
+        database = settings.policy.catalog_database if settings.policy is not None else settings.mysql.database
         catalog_engine = engine
         if database != settings.mysql.database:
 

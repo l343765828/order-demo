@@ -14,7 +14,7 @@ from config.limits import ConnectionLimits, PolicyCatalogTables, PolicyLimits
 from interfaces.policy.catalog import PolicyCatalogReader
 from model.policy.catalog import PolicyPublicationApproval, PolicyRelease, PolicySnapshot, PolicyVersion, PolicyWriteState
 from repositories import policy_catalog_repository
-from utils.mysql import connection_config, mysql_connection
+from utils.mysql import connection_config, execute_mysql_schema, mysql_connection
 from utils.mysql_lock import mysql_named_lock
 
 _SCHEMA: Final = Path(__file__).resolve().parents[2] / 'model' / 'policy' / 'schema.sql'
@@ -32,13 +32,7 @@ def initialize_policy_catalog(database: str, mysql: MySQLConfig) -> None:
     schema = _SCHEMA.read_text(encoding='utf-8').format(head=PolicyCatalogTables.HEAD,
                                                        releases=PolicyCatalogTables.RELEASES)
     with mysql_connection(database, **connection_config(mysql)) as connection, connection.cursor() as cursor:
-        for statement in schema.split(';'):
-            if statement.strip():
-
-                # region 执行脚本中的有效语句
-                cursor.execute(statement)
-                # endregion
-
+        execute_mysql_schema(cursor, schema)
     # endregion
 
 
@@ -55,10 +49,9 @@ class MySQLPolicyCatalog(PolicyCatalogReader):
     def snapshot(self, revision: int | None = None) -> PolicySnapshot:
 
         # region 校验指定修订并在单次读取中取得各文档的生效版本
+        # 指定历史修订时，修订号必须处于目录允许的范围。
         if (
-            # 这次读取明确指定了历史修订。
             revision is not None
-            # 指定值超出目录修订的有效整数范围。
             and not 1 <= revision <= PolicyLimits.CATALOG_REVISION_MAX
         ):
 

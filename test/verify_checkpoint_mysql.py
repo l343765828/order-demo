@@ -4,6 +4,7 @@ import importlib.metadata as metadata
 import subprocess
 import sys
 import uuid
+from dataclasses import replace
 from pathlib import Path
 from typing import TypedDict
 
@@ -14,6 +15,7 @@ from langgraph.graph import END, START, StateGraph
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from config import load_config
+from implementations.refund.demo_data import initialize_demo_database
 from utils.mysql import connection_config
 
 TABLES = ('orders', 'refunds', 'refund_dispatches', 'conversation_sessions',
@@ -114,10 +116,8 @@ def main():
                 print(package + ':', metadata.version(package), flush=True)
             cur.execute(f'CREATE DATABASE `{name}` CHARACTER SET utf8mb4')
             created = True
+            initialize_demo_database(replace(mysql, database=name))
             cur.execute(f'USE `{name}`')
-            for sql in (ROOT / 'model' / 'schema.sql').read_text(encoding='utf-8-sig').split(';'):
-                if sql.strip():
-                    cur.execute(sql)
             cur.execute("INSERT INTO orders VALUES ('sentinel','consumer','paid','unshipped',19900,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))")
             cur.execute("INSERT INTO conversation_sessions VALUES ('session','consumer',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))")
             cur.execute("INSERT INTO conversation_messages VALUES ('session',1,'user','sentinel',UTC_TIMESTAMP(6))")
