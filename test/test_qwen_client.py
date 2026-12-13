@@ -1,6 +1,7 @@
 import asyncio
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import httpx
@@ -57,3 +58,12 @@ def test_qwen_ignores_environment_proxy_and_authentication(monkeypatch, use_asyn
         with httpx.Client(transport=transport) as http:
             result = create_qwen_client(settings, http_client=http).invoke("Reply OK", extra_headers=headers)
     assert result.content == "OK"
+
+
+def test_qwen_client_rejects_url_authentication_without_exposing_credentials():
+    settings = replace(SETTINGS, base_url="http://fixture:fixture-private-value@qwen.test/v1")
+
+    with pytest.raises(ValueError, match="Qwen 地址不能包含用户信息") as error:
+        create_qwen_client(settings)
+
+    assert "fixture-private-value" not in str(error.value)

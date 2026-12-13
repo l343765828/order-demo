@@ -112,7 +112,8 @@ class PolicyBackend(PolicySearchBackend):
 
         # region 重排索引完整且无重复时按顺序取前三条，否则拒绝本轮结果
         indexes = [item.index for item in response.results]
-        # 重排必须返回全部候选且无重复或越界索引。
+        # 以下任意条件满足时，拒绝采用重排回执。
+        # PolicyRerankResponse.results 的索引数与候选数不同，或索引集合不是原候选的完整位置集合。
         if (
             len(indexes) != len(candidates)
             or set(indexes) != set(range(len(candidates)))
@@ -133,33 +134,30 @@ class PolicyBackend(PolicySearchBackend):
             fields = {field['name']: field for field in description['fields']}
             lengths = PolicyLimits.FIELD_BYTES
             # 字段、主键、动态字段和向量定义必须与政策索引契约一致。
+            # 以下任意条件满足时，拒绝使用现有 Milvus 集合。
+            # 1. describe_collection 的字段集合与 PolicyLimits.FIELD_BYTES 和 PolicyLimits.VECTOR_FIELD 不一致。
+            # 2. 回执的 auto_id 或 enable_dynamic_field 已启用，或政策条目标识字段的 is_primary 未启用。
+            # 3. 任一文本字段的 type 与 VARCHAR 不符，或其 params.max_length 与 PolicyLimits.FIELD_BYTES 不符。
+            # 4. 向量字段的 type 与 FLOAT_VECTOR 不符，或其 params.dim 与 PolicyLimits.VECTOR_DIMENSIONS 不符。
             if (
-                # 现有集合的字段与政策条目要求的字段不一致。
                 set(fields) != set(lengths) | {PolicyLimits.VECTOR_FIELD}
-                # 集合会自动分配主键，政策发布需要写入自己的条目标识。
                 or description['auto_id']
-                # 集合允许动态字段，与政策条目的固定结构不符。
                 or description['enable_dynamic_field']
-                # 政策条目标识未设为主键。
                 or not fields[PolicyLimits.CHUNK_FIELD].get('is_primary')
-                # 至少一个政策文本字段的类型或长度上限不符。
                 or any(
                     (
-                        # 政策文本字段未使用 VARCHAR 类型。
                         fields[name]['type'] != DataType.VARCHAR
-                        # 政策文本字段的长度上限与发布约定不一致。
                         or fields[name]['params']['max_length'] != size
                     )
                     for name, size in lengths.items()
                 )
-                # 政策向量字段未使用浮点向量类型。
                 or fields[PolicyLimits.VECTOR_FIELD]['type'] != DataType.FLOAT_VECTOR
-                # 政策向量字段的维度与编码模型的输出维度不一致。
                 or fields[PolicyLimits.VECTOR_FIELD]['params']['dim'] != PolicyLimits.VECTOR_DIMENSIONS
             ):
                 raise ValueError('现有政策集合结构不兼容')
             index = self.client.describe_index(self.collection, PolicyLimits.VECTOR_FIELD, timeout=timeout)
-            # 向量索引必须存在，且类型和相似度度量均须符合发布约定。
+            # 以下任意条件满足时，拒绝使用现有向量索引。
+            # describe_index 未返回索引，或 index_type 与 PolicyLimits.INDEX_TYPE 不符，或 metric_type 与 PolicyLimits.INDEX_METRIC 不符。
             if (
                 index is None
                 or index.get('index_type') != PolicyLimits.INDEX_TYPE

@@ -169,18 +169,20 @@ async def investigate_order(
         # region 按调用编号和正文核对模型收到的工具结果
         nonlocal observation_returned
         # 取得真实结果且尚未记录回传时，检查当前模型请求中的回执。
+        # 以下条件全部满足时，核对本次模型请求中的工具回执。
+        # 1. 本次调查已取得实际工具结果，可以核对回传内容。
+        # 2. 尚未确认实际工具结果已经回传给模型。
         if (
-            # 本次调查已取得实际工具结果，可以核对回传内容。
             evidence is not None
-            # 尚未确认实际工具结果已经回传给模型。
             and not observation_returned
         ):
             for msg in request.messages:
                 # 回传记录必须对应产生真实结果的工具调用。
+                # 以下条件全部满足时，继续核对该工具回执的正文。
+                # 1. 这条消息可作为模型收到的工具回执。
+                # 2. 回执对应产生实际调查结果的那次工具调用。
                 if (
-                    # 这条消息可作为模型收到的工具回执。
                     isinstance(msg, ToolMessage)
-                    # 回执对应产生实际调查结果的那次工具调用。
                     and msg.tool_call_id == evidence.model_tool_call_id
                 ):
                     if msg.content == evidence.result.model_dump_json():
@@ -210,10 +212,11 @@ async def investigate_order(
         nonlocal delegation_id
         call = request.tool_call
         # 监督模型只能委派给当前步骤指定的专用子 Agent。
+        # 以下任意条件满足时，拒绝委派请求。
+        # 1. 监督模型请求的工具不是用于委派子任务的工具。
+        # 2. 委派目标与当前调查步骤指定的子 Agent 不一致。
         if (
-            # 监督模型请求的工具不是用于委派子任务的工具。
             call["name"] != RefundLimits.DEEPAGENT_TASK_TOOL
-            # 委派目标与当前调查步骤指定的子 Agent 不一致。
             or call["args"].get("subagent_type") != agent
         ):
             return reject(request, InvestigationRejection.WRONG_DELEGATE)
@@ -253,19 +256,17 @@ async def investigate_order(
 
     # region 委派成功且真实结果已回传时接收观察，否则拒绝采用模型回复
     # 同时核对本次委派的成功回执和已回传模型的真实观察。
+    # 以下条件全部满足时，采用本次调查的真实工具结果。
+    # 1. Host 已记录本次子任务的 delegation_id。
+    # 2. observation_returned 表示实际工具结果已核实回传给模型。
+    # 3. DeepAgent 的 result["messages"] 中至少有一条 ToolMessage，其 tool_call_id 匹配委派编号且 status 不为 error。
     if (
-        # Host 已记录本次子任务的委派编号。
         delegation_id
-        # 实际工具结果已核实回传给模型。
         and observation_returned
-        # 监督 Agent 的结果中有本次委派的非错误回执。
         and any(
             (
-                # 这条消息是一次工具调用的回执。
                 isinstance(msg, ToolMessage)
-                # 回执对应本次子任务委派。
                 and msg.tool_call_id == delegation_id
-                # 本次委派的回执未报告错误。
                 and msg.status != "error"
             )
             for msg in result["messages"]

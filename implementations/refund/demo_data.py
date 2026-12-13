@@ -99,10 +99,11 @@ class MySQLSeedService:
         for order in orders:
             inserted = insert_order(connection, order=order)
             # 只在配套退款订单由本次装载创建时写入种子退款。
+            # 以下条件全部满足时，写入配套模拟退款。
+            # 1. 当前订单由本次种子装载首次插入。
+            # 2. 当前订单是配有模拟退款的样例。
             if (
-                # 当前订单由本次种子装载首次插入。
                 inserted
-                # 当前订单是配有模拟退款的样例。
                 and order.order_id == DemoSeedOrderId.REFUNDED
             ):
 

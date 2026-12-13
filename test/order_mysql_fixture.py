@@ -60,11 +60,12 @@ def isolated_order_database(source, *, allow_write=False, seed=True, initialize=
             sock.bind(('127.0.0.1', 0))
             port = sock.getsockname()[1]
         path = Path(folder) / 'settings.json'
-        payload = {
-            'mysql': {**asdict(settings.mysql), 'database': database},
-            'qwen': settings.qwen.model_dump(),
-            'mcp': {'url': f'http://127.0.0.1:{port}/mcp', 'port': port, 'read_token': secrets.token_urlsafe(32)},
+        payload = json.loads((source or DEFAULT_PATH).read_text(encoding='utf-8'))
+        payload['mysql'] = {**asdict(settings.mysql), 'database': database}
+        payload['mcp'] = {
+            'url': f'http://127.0.0.1:{port}/mcp', 'port': port, 'read_token': secrets.token_urlsafe(32),
         }
+        payload['policy'].update(catalog_database=database, milvus_collection=database)
         if allow_write:
             payload['mcp']['write_token'] = secrets.token_urlsafe(32)
         path.write_text(json.dumps(payload), encoding='utf-8')

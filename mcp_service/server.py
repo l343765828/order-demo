@@ -98,10 +98,11 @@ class _OrderMcpServer(MCPServer):
 
             # region 缺少请求上下文或发生非预期工具错误时继续抛出
             # 仅在存在可记录的请求上下文且错误确属预期工具拒绝时生成拒绝响应。
+            # 以下任意条件满足时，将 SDK 异常继续向上抛出。
+            # 1. SDK 未提供本次 MCP 请求的 context。
+            # 2. SDK 异常是 UnexpectedToolError，表示工具执行发生非预期错误。
             if (
-                # 无法从调用上下文取得本次 MCP 请求信息。
                 context is None
-                # 工具执行出现非预期错误，需要向上层传播。
                 or isinstance(exc, UnexpectedToolError)
             ):
                 raise
@@ -167,12 +168,13 @@ def make_app(
         # region 调查身份或缺少执行身份时拒绝调用
         context = ctx.request_context
         # 退款写入只允许携带独立执行凭据的 HTTP 请求。
+        # 以下任意条件满足时，拒绝调用模拟退款写入工具。
+        # 1. 服务未配置受控执行身份。
+        # 2. 调用没有经过 HTTP 认证入口。
+        # 3. 调用未持有独立执行凭据。
         if (
-            # 服务未配置受控执行身份。
             expected_write is None
-            # 调用没有经过 HTTP 认证入口。
             or not isinstance(context.request, Request)
-            # 调用未持有独立执行凭据。
             or not compare_digest(context.request.headers.get("authorization", "").encode("latin-1"), expected_write)
         ):
             _log_tool_event(_McpEvent.TOOL_REJECTED, context, reason=_RejectionReason.WRITE_FORBIDDEN.value)
@@ -256,18 +258,17 @@ def make_app(
         if scope["type"] == "http":
             headers = Headers(scope=scope).getlist("authorization")
             # HTTP 请求必须且只能提供一个有效的调查或执行凭据。
+            # 以下任意条件满足时，记录认证拒绝并响应 HTTP 401。
+            # 1. HTTP 请求缺少 Authorization 请求头或重复提供了该请求头。
+            # 2. 唯一请求头同时不满足以下两种身份。
+            #    a. 请求头与调查凭据匹配。
+            #    b. 已配置独立执行凭据，且请求头与执行凭据匹配。
             if (
-                # HTTP 请求缺少 Authorization 请求头或重复提供了该请求头。
                 len(headers) != 1
-                # 唯一的 Authorization 请求头与服务要求的 Bearer 凭据不匹配。
                 or not (
-                    # 请求持有调查凭据。
                     compare_digest(headers[0].encode("latin-1"), expected)
-                    # 请求持有已配置的执行凭据。
                     or (
-                        # 服务已启用独立执行身份。
                         expected_write is not None
-                        # 请求头与执行凭据完全匹配。
                         and compare_digest(headers[0].encode("latin-1"), expected_write)
                     )
                 )

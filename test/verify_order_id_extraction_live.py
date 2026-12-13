@@ -125,7 +125,8 @@ def live_run(source, config_path, *, version, revision, workers, output, samples
         "started_at": started_at, "platform": platform.platform(), "python": platform.python_version(), "workers": workers,
         "packages": {name: importlib.metadata.version(name) for name in
                      ("langgraph", "langchain-openai", "openai", "pydantic", "httpx")},
-        "qwen": {**settings.model_dump(), "base_url": urlunsplit((url.scheme, url.netloc, url.path, "", "")),
+        "qwen": {"base_url": urlunsplit((url.scheme, url.netloc, url.path, "", "")), "model": settings.model,
+                 "max_completion_tokens": settings.max_completion_tokens, "timeout": settings.timeout,
                  "temperature": 0, "enable_thinking": False, "max_retries": 0},
     }
     if retry_from is not None:

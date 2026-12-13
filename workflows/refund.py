@@ -1,6 +1,7 @@
 """将退款调查步骤接入 LangGraph。"""
 
 from collections.abc import Callable
+from typing import NoReturn
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
@@ -37,23 +38,6 @@ def build_graph(
     graph = StateGraph(OrderState, input_schema=OrderTurn)
     # endregion
 
-    # region 定义路由，已有回复时结束，否则创建条件边，进入指定节点
-    # 添加条件边，使已给出本轮答复的来源节点直接结束。
-    def connect_or_finish(source: OrderFlowNode, target: OrderFlowNode) -> None:
-
-        # region 将来源节点连到下一节点或流程终点
-        # 从本轮结果判断图是否应继续。
-        def route(state: OrderState) -> str:
-
-            # region 已有回复时结束流程，否则进入下一个节点
-            return END if state.reply is not None else target.value
-            # endregion
-
-        graph.add_conditional_edges(source.value, route, [target.value, END])
-        # endregion
-
-    # endregion
-
     # region 注册调查节点并统一处理执行和失败
     for name, node in nodes.items():
         # 记录节点执行并统一处理可预期的模型或数据校验错误。
@@ -77,6 +61,49 @@ def build_graph(
         graph.add_node(name.value, run_node)
     # endregion
 
+    # region 编译流程并绑定检查点存储
+    return _compile_graph(graph, checkpointer)
+    # endregion
+
+
+# 使用现有退款流程拓扑读取检查点，历史查询无需装配实际业务节点。
+def build_refund_history_graph(checkpointer: BaseCheckpointSaver) -> RefundGraph:
+
+    # region 注册只读快照使用的节点并编译流程
+    # 只读拓扑暴露检查点中的节点名称，拒绝执行实际业务步骤。
+    def read_only_node(_state: OrderState) -> NoReturn:
+
+        # region 拒绝执行历史查询中的业务节点
+        raise RuntimeError("历史查询只允许读取退款检查点")
+        # endregion
+
+    graph = StateGraph(OrderState, input_schema=OrderTurn)
+    for node in OrderFlowNode:
+        graph.add_node(node.value, read_only_node)
+    return _compile_graph(graph, checkpointer)
+    # endregion
+
+
+# 为对话和历史查询使用同一套节点连线与检查点状态规则。
+def _compile_graph(graph: StateGraph, checkpointer: BaseCheckpointSaver | None) -> RefundGraph:
+
+    # region 定义路由，已有回复时结束，否则创建条件边，进入指定节点
+    # 添加条件边，使已给出本轮答复的来源节点直接结束。
+    def connect_or_finish(source: OrderFlowNode, target: OrderFlowNode) -> None:
+
+        # region 将来源节点连到下一节点或流程终点
+        # 从本轮结果判断图是否应继续。
+        def route(state: OrderState) -> str:
+
+            # region 已有回复时结束流程，否则进入下一个节点
+            return END if state.reply is not None else target.value
+            # endregion
+
+        graph.add_conditional_edges(source.value, route, [target.value, END])
+        # endregion
+
+    # endregion
+
     # region 连接意图识别、调查执行和重规划节点
     graph.add_edge(START, OrderFlowNode.INTENT.value)
     connect_or_finish(OrderFlowNode.INTENT, OrderFlowNode.PLAN)
@@ -94,10 +121,11 @@ def build_graph(
             # endregion
 
         # 尚有只读政策步骤时继续调查，缺少计划的已准备快照仍走办理核对。
+        # 以下条件全部满足时，继续执行只读政策步骤。
+        # 1. 当前快照包含可继续执行的计划。
+        # 2. 当前步骤须继续进行只读政策调查。
         if (
-            # 当前快照包含可继续执行的计划。
             state.plan is not None
-            # 当前步骤须继续进行只读政策调查。
             and isinstance(state.plan.steps[state.step_index], PolicyStep)
         ):
 

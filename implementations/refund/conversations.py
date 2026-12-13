@@ -107,31 +107,37 @@ class Conversation:
         # endregion
 
 
-# 创建退款会话，并在每次访问期间独占会话、核对归属。
+# 管理退款会话的创建事务和访问连接，在 MySQL 命名锁保护下核对消费者归属。
+# 另提供消费者级命名锁，用于串行化同一消费者跨会话的 Mem0 偏好写入。
 class MySQLConversationService:
-    # 接收由应用入口管理生命周期的业务 Engine。
+    # 接收调用方管理生命周期的 SQLAlchemy Engine，供会话操作和偏好加锁取得连接。
     def __init__(self, engine: Engine):
 
-        # region 保存用于处理退款会话的 Engine
+        # region 绑定调用方提供的 SQLAlchemy Engine
         self._engine = engine
         # endregion
 
-    # 为指定消费者创建会话，提交后返回会话编号。
+    # 为 consumer_id 指定的消费者创建退款会话，提交事务后返回会话的 UUID 字符串。
     def create(self, consumer_id: str) -> str:
 
-        # region 生成会话编号并在独立事务中保存归属
+        # region 生成会话 UUID 并提交会话归属记录
         session_id = str(uuid4())
         with self._engine.begin() as connection:
+            # 在 conversation_sessions 中写入 session_id 和 consumer_id 的对应关系。
             conversation_repository.create_session(connection, session_id=session_id, consumer_id=consumer_id)
         return session_id
         # endregion
 
-    # 将同一消费者跨会话的 Mem0 发布串行化，MySQL 连接只持有临时锁。
+    # 按 consumer_id 申请 MySQL 命名锁，供调用方串行执行同一消费者的跨会话偏好写入。
+    # 向调用方提供是否取得锁的结果，退出作用域时清理锁和连接。
     @contextmanager
     def order_preference_lock(self, consumer_id: str) -> Iterator[bool]:
 
-        # region 构造固定消费者锁，等待当前写入完成并释放占用
+        # region 由消费者编号生成 MySQL 偏好锁名称
         digest = sha256(consumer_id.encode()).hexdigest()[:ConversationStorage.ORDER_PREFERENCE_LOCK_DIGEST_CHARS]
+        # endregion
+
+        # region 申请消费者偏好锁并交付获取结果
         with self._engine.connect() as connection, mysql_named_lock(
             connection, name=f"{ConversationStorage.ORDER_PREFERENCE_LOCK_PREFIX}{digest}",
             wait_seconds=ConnectionLimits.MYSQL_ORDER_PREFERENCE_LOCK_WAIT_SECONDS,
@@ -139,11 +145,12 @@ class MySQLConversationService:
             yield acquired
         # endregion
 
-    # 在同一物理连接持有锁期间交付已核验的会话，退出时释放连接和锁。
+    # 按 session_id 取得 MySQL 会话锁，确认会话属于 consumer_id 后交付 Conversation。
+    # 调用方在 with 作用域内使用会话，退出时释放锁并归还连接。
     @contextmanager
     def open(self, session_id: str, consumer_id: str) -> Iterator[Conversation]:
 
-        # region 将会话编号规范化并据此生成原有命名锁
+        # region 规范化会话 UUID 并生成 MySQL 会话锁名称
         try:
             session_id = str(UUID(session_id))
         except ValueError:
@@ -155,27 +162,29 @@ class MySQLConversationService:
         lock_name = f"{ConversationStorage.LOCK_PREFIX}{session_id}"
         # endregion
 
-        # region 独占会话并核验消费者，收束查询事务后交付会话
+        # region 获取 MySQL 会话锁、核对归属并交付持锁会话
         with self._engine.connect() as connection, mysql_named_lock(
             connection, name=lock_name, wait_seconds=ConnectionLimits.MYSQL_CONVERSATION_LOCK_WAIT_SECONDS,
         ) as acquired:
             if not acquired:
 
-                # region 未取得锁时沿用会话不可用结果
+                # region 未取得会话锁时拒绝访问
                 raise SessionUnavailable
                 # endregion
 
+            # 在短事务内查询归属。事务结束后，原物理连接继续持有会话锁。
             with connection.begin():
                 stored = conversation_repository.get_session(connection, session_id=session_id)
-            # 只向已建立且属于当前消费者的会话交付访问能力。
+
+            # 以下任意条件满足时，抛出 SessionUnavailable。
+            # 1. conversation_sessions 中没有 session_id 对应的会话。
+            # 2. 查到会话，但 conversation_sessions.consumer_id 与传入的 consumer_id 不一致。
             if (
-                # 指定编号对应的会话尚未建立。
                 stored is None
-                # 会话不属于当前可信消费者。
                 or stored.consumer_id != consumer_id
             ):
 
-                # region 会话未知或归属不匹配时拒绝交付并释放锁
+                # region 会话不存在或归属不匹配时拒绝访问
                 raise SessionUnavailable
                 # endregion
 

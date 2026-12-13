@@ -21,7 +21,8 @@ def read_policy_document(source: str, *, version: str) -> PolicyDocument:
     title = re.match(r'^# (\S[^\n]*)', header)
     document_ids = re.findall(r'^文档编号：[ \t]*(\S+)[ \t]*$', header, re.MULTILINE)
     versions = re.findall(r'^版本：[ \t]*(\S+)[ \t]*$', header, re.MULTILINE)
-    # 来源原件必须有合法标题、唯一文档号和与发布命令相符的版本。
+    # 以下任意条件满足时，拒绝解析政策原件。
+    # 原件标题无效，或文档号不是唯一一个，或原件版本与发布命令给出的版本不一致。
     if (
         title is None
         or len(document_ids) != 1

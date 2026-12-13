@@ -153,7 +153,7 @@ class SearchTests(unittest.TestCase):
 @pytest.mark.parametrize('scenario', ['ranked', 'tiny_vector', 'empty', 'bad_vector', 'boolean_vector',
                                       'bad_indexes', 'boolean_indexes', 'http_error'])
 def test_policy_model_requests_and_fallback(monkeypatch, capsys, scenario):
-    from config import AppConfig, EmbeddingConfig, MCPConfig, MySQLConfig, PolicyConfig, QwenConfig, RerankerConfig
+    from config import AppConfig, EmbeddingConfig, ExecutorConfig, MCPConfig, MySQLConfig, PolicyConfig, QwenConfig, RerankerConfig
     from implementations.policy import backend
     from implementations.policy.search import search_policy
 
@@ -165,6 +165,8 @@ def test_policy_model_requests_and_fallback(monkeypatch, capsys, scenario):
         policy=PolicyConfig(milvus_uri='http://milvus.test', milvus_token='sample'),
         embedding=EmbeddingConfig(url='http://embed.test:9010/custom/encode?api=1', model='encoder', timeout=7),
         reranker=RerankerConfig(url='https://rank.test:9020/custom/sort', model='ranker', timeout=13),
+        order_preference_collection_prefix='isolated_preferences',
+        executors={'memory': ExecutorConfig(max_workers=1, queue_capacity=0)},
     )
 
     class Milvus:

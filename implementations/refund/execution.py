@@ -57,20 +57,22 @@ class RefundExecution:
 
         # region 已查到可信原单时记录确认结果，否则保留待核对
         # 只用本次核对订单的实际退款记录确认结果。
+        # 以下条件全部满足时，确认原退款结果。
+        # 1. 查询返回确切的原退款。
+        # 2. 原退款属于本次核对订单。
         if (
-            # 查询返回确切的原退款。
             receipt is not None
-            # 原退款属于本次核对订单。
             and receipt.order_id == order_id
         ):
             result = RefundResult(status=RefundOutcome.ALREADY_REFUNDED, refund=receipt)
         else:
             result = RefundResult(status=RefundOutcome.UNCONFIRMED, reason=RefundReason.RECEIPT_UNKNOWN)
         # 只有已知提交键且本轮发生过发送尝试或找到原退款时才回写提交。
+        # 以下条件全部满足时，用核对结果回写提交。
+        # 1. 已知被核对提交的幂等键 key。
+        # 2. 在本轮尝试过发送，或 RefundResult.refund 已提供原退款。
         if (
-            # 知道要核对的是哪条提交。
             key is not None
-            # 当前 Host 刚尝试发送，或已经查到了该订单原退款。
             and (
                 attempted
                 or result.refund is not None
@@ -101,10 +103,11 @@ class RefundExecution:
         # 查到状态的回执已经按共享模型校验，必定包含订单详情。
         order = cast(OrderDetails, order_result.order)
         # 订单事实缺失或不属于本轮授权目标时阻断办理。
+        # 以下任意条件满足时，按订单事实不全或目标不符阻止办理。
+        # 1. 复核和办理必须基于完整订单事实。
+        # 2. 返回的订单与本次明确授权不符。
         if (
-            # 复核和办理必须基于完整订单事实。
             order.shipping_status is None
-            # 返回的订单与本次明确授权不符。
             or order.order_id != authorization.order_id
         ):
             return RefundResult(status=RefundOutcome.FAILED, reason=RefundReason.EXECUTION_UNAVAILABLE)
@@ -120,10 +123,11 @@ class RefundExecution:
                 return self._lookup(order.order_id, trace_id)
             return RefundResult(status=RefundOutcome.FAILED, reason=RefundReason.EXECUTION_UNAVAILABLE)
         # 已有退款或未决提交时，先核对原结果。
+        # 以下任意条件满足时，只读核对原退款。
+        # 1. 该订单已有退款记录。
+        # 2. 已有未决提交可能产生退款。
         if (
-            # 该订单已有退款记录。
             qualification is RefundQualification.ALREADY_REFUNDED
-            # 已有未决提交可能产生退款。
             or key is not None
         ):
             return self._lookup(order.order_id, trace_id, key)
@@ -214,10 +218,11 @@ class RefundExecution:
         try:
             result = controlled_tools.send_refund(self.settings.mcp, request, prepared.trace_id, before_send=report_send)
             # 退款单上的订单号与提交请求不一致时转入只读核对。
+            # 以下条件全部满足时，改为只读核对原退款。
+            # 1. 回执报告成功且携带退款记录。
+            # 2. 回执中的业务订单与已提交订单不同。
             if (
-                # 回执报告成功且携带退款记录。
                 result.refund is not None
-                # 回执中的业务订单与已提交订单不同。
                 and result.refund.order_id != request.order_id
             ):
                 raise ValueError("退款回执订单不匹配")

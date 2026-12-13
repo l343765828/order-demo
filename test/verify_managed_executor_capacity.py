@@ -94,7 +94,7 @@ def measure(path, messages):
 
 
 def verify(development, services, capacities, evidence):
-    runtime = load_config(services, require_order_preferences=True)
+    runtime = load_config(services)
     assert runtime.policy is not None
     evidence.update(model=runtime.qwen.model, embedding=runtime.embedding.model, workers=1, runs=[])
     with isolated_order_database(development) as (path, cursor), order_mcp_process(path):
@@ -104,9 +104,9 @@ def verify(development, services, capacities, evidence):
                               capture_output=True, timeout=30)
         assert init.returncode == 0, "无法初始化隔离 checkpoint"
         payload = json.loads(services.read_text(encoding="utf-8-sig"))
-        payload.update(json.loads(path.read_text(encoding="utf-8")))
+        isolated = json.loads(path.read_text(encoding="utf-8"))
+        payload.update(mysql=isolated["mysql"], mcp=isolated["mcp"])
         payload.pop("refund_policy_events_dir", None)
-        payload["qwen"] = runtime.qwen.model_dump()
         control = MilvusClient(uri=runtime.policy.milvus_uri, token=runtime.policy.milvus_token,
                                timeout=PolicyLimits.MILVUS_CONNECT_TIMEOUT_SECONDS)
         try:

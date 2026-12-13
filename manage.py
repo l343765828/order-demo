@@ -20,10 +20,11 @@ def main() -> None:
     parser.add_argument("command", type=DemoDataCommand, choices=tuple(DemoDataCommand))
     args = parser.parse_args()
     # 清空演示数据前须通过独立配置文件明确目标。
+    # 以下条件全部满足时，提示操作者显式指定重置目标配置。
+    # 1. 本次管理操作将清空演示数据。
+    # 2. 操作者未明确指定目标库所使用的配置文件。
     if (
-        # 本次管理操作将清空演示数据。
         args.command is DemoDataCommand.RESET
-        # 操作者未明确指定目标库所使用的配置文件。
         and args.config is None
     ):
 
@@ -33,7 +34,7 @@ def main() -> None:
 
     # endregion
 
-    # region 加载配置并报告缺失或无效的字段
+    # region 读取所选的完整 JSON 并报告配置加载失败
     try:
         mysql = load_config(args.config).mysql
     except ValueError as exc:

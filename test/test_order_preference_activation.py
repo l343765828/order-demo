@@ -31,6 +31,83 @@ HABIT = "我平时查到订单未发货时，想在订单号后第一项看到�
 CONFIRMATION = "以后查询未发货的订单时，要在订单号后第一项展示发货状态吗？"
 
 
+def test_cli_preserves_pymilvus_recall_error_and_uses_default_order(monkeypatch, capsys, request):
+    import sys
+    from logging import getLogger
+
+    import cli
+    from mem0.embeddings.openai import OpenAIEmbedding
+    from pymilvus.client.connection_manager import ConnectionManager
+    from pymilvus.client.grpc_handler import GrpcHandler
+    from pymilvus.grpc_gen import common_pb2, milvus_pb2
+
+    message = "查一下 DEMO-1001"
+    monkeypatch.setattr(sys, "argv", ["cli.py", "--message", message])
+    monkeypatch.setattr(cli, "open_mysql_checkpointer", lambda *_args, **_kwargs: nullcontext(InMemorySaver()))
+    monkeypatch.setattr(cli, "create_mysql_engine", Mock())
+
+    history = []
+
+    def append(exchange):
+        history.append(exchange)
+        return len(history)
+
+    conversation = SimpleNamespace(session_id="fixture-session", append=append, history=lambda: list(history),
+                                   order_preference_follow_up=lambda _: None)
+    conversations = SimpleNamespace(create=lambda _: conversation.session_id, open=lambda *_: nullcontext(conversation),
+                                    order_preference_lock=Mock())
+    monkeypatch.setattr(cli, "MySQLConversationService", lambda _: conversations)
+
+    no_preference = {"explicit_quote": None, "context_quote": None, "temporary_first": None,
+                     "unsupported_or_private": False}
+    decisions = {
+        "OrderPreferenceIntent": no_preference,
+        "OrderPreferenceConversationIntent": no_preference,
+        "OrderPreferenceManagementIntent": {"action": None, "quote": None},
+        "IntentDecision": {"intent": "order_question", "order_id": "DEMO-1001", "order_goal": "status",
+                           "order_id_status": "extracted", "order_id_evidence": message,
+                           "continues_eligibility_question": False},
+        "InvestigationPlan": {"steps": [{"step_id": "order", "kind": "inspect_order", "order_id": "DEMO-1001",
+                                         "depends_on": [], "completion": "读取本人订单"}]},
+    }
+
+    def decide(schema, _prompt):
+        return schema.model_validate(decisions[schema.__name__])
+
+    def query_order(step, trace, _emit, **_kwargs):
+        order = OrderDetails(order_id=step.order_id, payment_status="paid", shipping_status="unshipped",
+                             refund_status="not_refunded", paid_amount_fen=19900)
+        return OrderToolEvent(event_id="order", trace_id=trace, model_tool_call_id="call", order_id=step.order_id,
+                              result=OrderQueryResult(status="found", order=order))
+
+    monkeypatch.setattr(cli, "QwenDecider", lambda *_: decide)
+    monkeypatch.setattr(host, "QwenDecider", lambda *_: decide)
+    monkeypatch.setattr(host, "execute_order", query_order)
+    monkeypatch.setattr(OpenAIEmbedding, "embed", Mock(return_value=[1.0]))
+
+    reason = "fixture Milvus preference search rejected"
+    transport = Mock()
+    transport.DescribeCollection.return_value = milvus_pb2.DescribeCollectionResponse()
+    transport.Search.return_value = milvus_pb2.SearchResults(status=common_pb2.Status(code=1100, reason=reason))
+    handler = GrpcHandler(address="127.0.0.1:1")
+    request.addfinalizer(handler.close)
+    monkeypatch.setattr(handler, "_stub", transport)
+    monkeypatch.setattr(ConnectionManager, "get_or_create", Mock(return_value=handler))
+
+    # PyMilvus 在导入时绑定 stderr。沿用其输出格式，将已绑定的流指向本次测试的 stderr。
+    monkeypatch.setattr(getLogger("pymilvus").handlers[0], "stream", sys.stderr)
+    assert cli.main() == 0
+    transport.Search.assert_called_once()
+    output = capsys.readouterr()
+    assert output.out.splitlines()[-1] == DEFAULT_REPLY
+    events = [json.loads(line) for line in output.err.splitlines() if line.startswith("{")]
+    assert any(event["event"] == OrderPreferenceEvent.FAILED.value and event["stage"] == "OrderPreferenceProposal"
+               for event in events)
+    assert "[ERROR][_log_rpc_error]: RPC error: [search]" in output.err
+    assert f"<MilvusException: (code=1100, message={reason})>" in output.err
+    assert "Traceback (most recent call last):" in output.err
+
+
 def test_shipped_order_keeps_default_without_model_proposal():
     store = Mock()
     store.recall.return_value = [ActiveOrderPreference(identifier="active-1", text=CANDIDATE)]

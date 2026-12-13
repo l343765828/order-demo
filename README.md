@@ -22,11 +22,11 @@ Host 和 MCP 服务各自在进程启动时读取 JSON。部署时配套更新�
 | `reranker` | `url`、`model`、`timeout` | 政策候选重排。填写完整 HTTP API 地址，例如 `http://ranking.example/reranker/v1/rerank`。 |
 | `executors.memory` | `max_workers`、`queue_capacity` | 查单长期偏好的后台线程数和额外等待容量。发布配置使用 1 个线程和 2 个等待名额。 |
 
-在 `mysql`、`mcp`、`qwen` 之外，订单助手的对话配置还需填写 `policy`、`embedding`、`reranker` 和 `order_preference_collection_prefix`。`policy.milvus_uri` 和 `policy.milvus_token` 用于连接 Milvus，`reranker` 用于政策检索。模型地址须为有效的 HTTP 或 HTTPS URL，模型名须为非空文本，`timeout` 为正整数秒，`max_completion_tokens` 为正整数 token 数。
+各启动命令读取同一份完整配置。除 `mysql`、`mcp`、`qwen` 外，还需填写 `policy`、`embedding`、`reranker` 和 `order_preference_collection_prefix`。`policy.milvus_uri` 和 `policy.milvus_token` 用于连接 Milvus，`reranker` 用于政策检索。模型地址须为有效的 HTTP 或 HTTPS URL，模型名须为非空文本，`timeout` 为正整数秒，`max_completion_tokens` 为正整数 token 数。
 
-查单长期偏好是订单助手的标准能力。交互对话和 `--message` 在连接 MySQL 前校验 Milvus、Embedding、集合前缀和 `executors.memory`。配置缺失或无效时，CLI 报明字段并以非零状态退出。Mem0 或记忆池初始化失败时，CLI 在接收消息前提示故障并以非零状态退出。成功启动后，单次查单若召回偏好失败，按默认顺序展示订单事实。
+查单长期偏好是订单助手的标准能力。配置加载器读取 JSON 中的固定字段和值。读取或构造失败时，CLI 报告配置文件及异常类型并以非零状态退出。通过实际使用配置的入口验收地址、模型和资源是否可用。Mem0 或记忆池初始化失败时，CLI 在接收消息前提示故障并以非零状态退出。成功启动后，单次查单若召回偏好失败，按默认顺序展示订单事实。
 
-等待名额用完时，CLI 记录拒绝事件，本轮答复照常完成。正常退出会等待已受理任务结束。满载拒绝或强制终止后，系统不自动补做。`--history` 和 `--init-checkpoints` 可以省略 `executors.memory`，两条命令均无需打开 Mem0 或记忆池。
+等待名额用完时，CLI 记录拒绝事件，本轮答复照常完成。正常退出会等待已受理任务结束。满载拒绝或强制终止后，系统不自动补做。`--history` 和 `--init-checkpoints` 也读取包含 `executors.memory` 的完整配置，各自只初始化本命令所需的依赖。
 
 `order_preference_collection_prefix` 必须显式填写。前缀须为 1 至 96 个字符，以英文字母或下划线开头，其余字符可用英文字母、数字或下划线。随应用发布的 `config/local.json` 使用 `order_demo_order_response_v1`，继续访问已有偏好集合。隔离部署和验收使用独立前缀及独立 MySQL 数据库。消费者可以发送「查看我的查单顺序偏好」或「删除我的查单顺序偏好」，也可以提出新的明确长期请求来更正。
 

@@ -41,10 +41,11 @@ def mysql_named_lock(connection: Connection, *, name: str, wait_seconds: int) ->
         yield acquired
     finally:
         # 只在原物理连接仍持有本次取得的锁时解锁。
+        # 以下条件全部满足时，在原物理连接释放本次取得的命名锁。
+        # 1. 本次已经取得命名锁。
+        # 2. 持有锁的物理连接仍然可用。
         if (
-            # 本次已经取得命名锁。
             acquired
-            # 持有锁的物理连接仍然可用。
             and not connection.invalidated
         ):
 

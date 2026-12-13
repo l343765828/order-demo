@@ -117,10 +117,11 @@ def resolve_intent(
         answer = current.strip().rstrip("。！! ")
         number = status_number_answer(raw)
         # 状态补号必须是单独给出的一个未超长订单号。
+        # 以下条件全部满足时，将本轮编号用于原状态查询。
+        # 1. 本轮只补充了一个订单编号。
+        # 2. 编号符合订单服务的长度限制。
         if (
-            # 本轮只补充了一个订单编号。
             number is not None
-            # 编号符合订单服务的长度限制。
             and len(number) <= RefundLimits.MAX_ORDER_ID_CHARS
         ):
 
@@ -152,12 +153,13 @@ def resolve_intent(
         # endregion
 
     # 已有资格咨询待补号且消费者单独发来有效编号时，接续原咨询。
+    # 以下条件全部满足时，用本轮编号接续原资格咨询。
+    # 1. 会话中有一条退款资格咨询正在等待消费者补充订单号。
+    # 2. 本轮消息只包含一个格式可识别的订单号。
+    # 3. 补充的订单号未超过长度上限。
     elif (
-        # 会话中有一条退款资格咨询正在等待消费者补充订单号。
         pending
-        # 本轮消息只包含一个格式可识别的订单号。
         and ORDER_NUMBER.fullmatch(current.strip())
-        # 补充的订单号未超过长度上限。
         and len(current.strip()) <= RefundLimits.MAX_ORDER_ID_CHARS
     ):
 
@@ -204,12 +206,13 @@ def resolve_intent(
         decision = _policy_intent(current, selected)
         continuing_eligibility = selected.continues_eligibility_question
         # 当轮只补号且仍有此前的资格咨询待办时，沿用已保存的问题。
+        # 以下条件全部满足时，保留原资格咨询的问题。
+        # 1. 模型确认本轮是在补充原资格咨询的编号。
+        # 2. 当前会话确有一条仍待补号的原问题。
+        # 3. 本轮只是补号，未开启新的政策调查。
         if (
-            # 模型确认本轮是在补充原资格咨询的编号。
             continuing_eligibility
-            # 当前会话确有一条仍待补号的原问题。
             and pending is not None
-            # 本轮只是补号，未开启新的政策调查。
             and decision.policy_request is None
         ):
 
@@ -260,18 +263,16 @@ def resolve_intent(
                 if _REFUND_NON_DIRECTIVE_PREFIX.search(unquoted[:request.start()]) is None
             ]
             # 引述、否定、政策前提或涉及金额及去向的限制均无法确认当轮授权。
+            # 以下任意条件满足时，结束本轮授权核验。
+            # 1. 本轮没有独立办理指令，或未引用的原文表达了不办理或撤销。
+            # 2. 消费者以政策核实为办理前提，无法确认独立的当轮办理指令。
+            # 3. 本轮原文同时含办理条件和金额、账户或渠道变更要求。
             if (
-                # 没有消费者本轮独立发出的办理指令，引用、假设或转述不产生授权。
                 not directives
-                # 本轮还表达了不办理或撤销，无法确认本次授权。
                 or _REFUND_NEGATION.search(unquoted) is not None
-                # 消费者提及政策后仍无法确认有独立的当轮办理指令。
                 or _depends_on_policy(current)
-                # 消费者将金额、账户或渠道变更设为办理的条件。
                 or (
-                    # 当前表达含有前提或限制。
                     _REFUND_CONDITION.search(unquoted) is not None
-                    # 这些限制涉及不同的金额、账户或渠道。
                     and _REFUND_OVERRIDE.search(unquoted) is not None
                 )
             ):
@@ -287,14 +288,15 @@ def resolve_intent(
                 if any(_binds_refund_order(unquoted, request, match) for request in directives)
             }
             # 只接受与当轮办理指令绑定的唯一有效订单号。
+            # 以下任意条件满足时，拒绝建立退款办理授权。
+            # 1. 消费者未指定唯一的演示订单。
+            # 2. 模型没有识别到本次办理目标。
+            # 3. 识别出的编号没有与本轮独立办理指令关联。
+            # 4. 当前订单号超出业务字段长度。
             if (
-                # 消费者未指定唯一的演示订单。
                 len(candidates) != 1
-                # 模型没有识别到本次办理目标。
                 or decision.order_id is None
-                # 识别出的编号没有与本轮独立办理指令关联。
                 or decision.order_id.upper() not in identifiable_orders
-                # 当前订单号超出业务字段长度。
                 or len(decision.order_id) > RefundLimits.MAX_ORDER_ID_CHARS
             ):
 
@@ -379,20 +381,18 @@ def _policy_intent(current: str, selected: IntentDecision) -> ConversationDecisi
 
     # region 将先看条款和独立政策问题转入只读调查
     # 明确要先看条款，或无法将办理与政策前提分开时，先调查政策。
+    # 以下任意条件满足时，先执行只读政策调查。
+    # 1. ConversationDecision.policy_request 为 PolicyRequest.BEFORE_REFUND。
+    # 2. ConversationDecision.intent 为退款办理，且原文表明办理依赖政策，且满足以下任一项。
+    #    a. ConversationDecision.policy_request 表示同时询问依据。
+    #    b. 消费者原文包含等待政策核实后再办理的表述。
     if (
-        # 消费者把条款设为办理前提，或表示看完条款再决定。
         decision.policy_request is PolicyRequest.BEFORE_REFUND
-        # 模型提取了依据问题，但办理部分无法独立确认。
         or (
-            # 模型同时识别为办理。
             decision.intent is ConversationIntent.REFUND_REQUEST
-            # 原文没有可独立核验的办理指令。
             and depends_on_policy
-            # 仍能从模型结果或原文确认消费者提出了政策问题。
             and (
-                # 模型明确提取了政策问题。
                 decision.policy_request is PolicyRequest.BASIS
-                # 消费者原文指出办理必须等待政策核实。
                 or _DEFERRED_REFUND_WORDS.search(current) is not None
             )
         )
@@ -401,10 +401,11 @@ def _policy_intent(current: str, selected: IntentDecision) -> ConversationDecisi
         # region 有政策前提时保留订单咨询的目标，通用政策问题无须补号
         decision.policy_request = PolicyRequest.BEFORE_REFUND
         # 政策问题涉及指定订单，或消费者提到待澄清的订单时，保留订单咨询。
+        # 以下任意条件满足时，保留为指定订单的政策咨询。
+        # 1. 消费者明确询问某笔订单，即使缺号也须追问。
+        # 2. 已提供目标或存在多个待澄清的订单。
         if (
-            # 消费者明确询问某笔订单，即使缺号也须追问。
             selected.intent is ConversationIntent.ORDER_QUESTION
-            # 已提供目标或存在多个待澄清的订单。
             or selected.order_id_status is not OrderIdExtractionStatus.MISSING
         ):
             decision.intent = ConversationIntent.ORDER_QUESTION
@@ -413,10 +414,11 @@ def _policy_intent(current: str, selected: IntentDecision) -> ConversationDecisi
         # endregion
 
     # 指定订单的政策问题需要先取得本人订单事实。
+    # 以下条件全部满足时，先查本人订单事实。
+    # 1. 需要按本人订单事实解释条款的适用性。
+    # 2. 本轮明确提出了政策问题。
     if (
-        # 需要按本人订单事实解释条款的适用性。
         decision.intent is ConversationIntent.ORDER_QUESTION
-        # 本轮明确提出了政策问题。
         and decision.policy_request is not None
     ):
 

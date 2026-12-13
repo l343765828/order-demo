@@ -12,7 +12,8 @@ def verify_policy_evidence(
 
     # region 缺少充分依据或本轮目录修订时拒绝核验
     first_success = next((result for result in results if result.status is PolicySearchStatus.OK), None)
-    # 只有充分的证据与本轮首次成功检索的目录修订一致时才核验。
+    # 以下任意条件满足时，拒绝核验证据。
+    # PolicyEvidence.status 未达到充分，或本轮没有首次成功的政策回执，或其 catalog_revision 与证据不同。
     if (
         evidence.status is not PolicyEvidenceStatus.SUFFICIENT
         or first_success is None
@@ -30,7 +31,8 @@ def verify_policy_evidence(
     }
     for citation in evidence.citations:
         entry_type = citation.entry_type
-        # 核验资格或办理依据时只采纳正式政策条款。
+        # 以下条件全部满足时，跳过本条候选。
+        # 本轮要求正式政策，且回执的 entry_type 并非正式条款。
         if (
             formal_only
             and entry_type is not PolicyEntryType.POLICY
@@ -38,7 +40,8 @@ def verify_policy_evidence(
             return False
         key = (citation.event_id, citation.document_id, citation.version, citation.clause_id, entry_type)
         text = sources.get(key, "")
-        # 引用必须具备内容且在同快照的本轮回执中逐字可定位。
+        # 以下任意条件满足时，拒绝该引用。
+        # PolicyCitation.excerpt 为空白，或无法逐字定位到同快照的本轮回执正文。
         if (
             not citation.excerpt.strip()
             or citation.excerpt not in text

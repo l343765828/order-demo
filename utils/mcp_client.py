@@ -102,7 +102,8 @@ async def bind_mcp_tool(
     # region 仅绑定单页目录中的唯一匹配，目录同时为 SDK 缓存工具元数据
     page = await client.list_tools()
     tools = [tool for tool in page.tools if tool.name == name]
-    # 目录不完整或本页未能唯一定位工具时，无法建立受控调用绑定。
+    # 以下任意条件满足时，拒绝建立工具绑定。
+    # MCP 工具目录回执提供了 next_cursor，或当前页无法唯一定位指定工具。
     if (
         page.next_cursor is not None
         or len(tools) != 1

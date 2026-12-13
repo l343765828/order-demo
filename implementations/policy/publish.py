@@ -51,14 +51,16 @@ def publish_policy(document: PolicyDocument, *, publisher: str, qualification: Q
         # region 读取发布基准和版本记录，优先核对曾经生效的版本
         active_version = attempt.active_version()
         previous = attempt.release()
-        # 版本记录存在且曾经生效时进入重发核对。
+        # 以下条件全部满足时，核对已生效版本是否为原样重发。
+        # 发布目录存在 previous，且 previous.activated_revision 已登记。
         if (
             previous is not None
             and previous.activated_revision is not None
         ):
 
             # region 确认为原版本重发时返回历史修订，源或资格确认不同则拒绝重发
-            # 历史版本的原件摘要或资格确认改变时须改用新版本。
+            # 以下任意条件满足时，要求改用新版本。
+            # 原件摘要与 previous.source_digest 不同，或本次资格声明与 previous.qualification 不同。
             if (
                 previous.source_digest != document.source_digest
                 or previous.qualification is not qualification
@@ -68,7 +70,8 @@ def publish_policy(document: PolicyDocument, *, publisher: str, qualification: Q
                                            catalog_revision=previous.activated_revision, entry_count=len(document.entries))
             # endregion
 
-        # 上次写入仍待确认且维护者尚未确认结束时，保持当前状态。
+        # 以下条件全部满足时，保持待核对状态。
+        # 历史发布记录存在，其 write_state 为待确认，且维护者没有提供 confirm_write_ended。
         if (
             previous is not None
             and previous.write_state is PolicyWriteState.PENDING
@@ -87,7 +90,8 @@ def publish_policy(document: PolicyDocument, *, publisher: str, qualification: Q
             confirmed_state = PolicyWriteState.FINISHED if write_state is PolicyWriteState.PENDING else write_state
             attempt.record_attempt(approval, write_state=confirmed_state)
             raise ValueError('改变资格的版本须等待同版本结构化规则，目前未生效')
-        # 同一原件此前已声明改变资格，不能通过改填确认值继续发布。
+        # 以下条件全部满足时，拒绝继续发布。
+        # 历史发布记录存在，其 qualification 已声明资格改变，且 source_digest 与本次原件相同。
         if (
             previous is not None
             and previous.qualification is QualificationConfirmation.CHANGED
@@ -99,7 +103,8 @@ def publish_policy(document: PolicyDocument, *, publisher: str, qualification: Q
         # region 拒绝未登记的向量并发布当前版本的完整索引
         with open_backend() as backend:
             backend.create_collection()
-            # 尚无目录写入记录而索引已含本版本条目时，拒绝本次发布。
+            # 以下条件全部满足时，拒绝写入本版本。
+            # 目录 write_state 为尚未写入，且 Milvus 查到本版本条目。
             if (
                 write_state is PolicyWriteState.NOT_STARTED
                 and backend.has_entries(document.target)

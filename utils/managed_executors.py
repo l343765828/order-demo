@@ -161,62 +161,58 @@ class ManagedExecutor:
         # endregion
 
 
-# 保存应用实例显式启动的线程池，关闭时整体停止受理并排空任务。
+# 管理应用显式启动的命名线程池，统一停止受理并等待已受理任务完成。
 class ExecutorManager:
-    # 初始化命名池注册表与提交、关闭所需的同步锁。
+    # 创建空的线程池注册表和用于协调启动、提交与关闭的锁。
     def __init__(self) -> None:
 
-        # region 初始化池注册表与生命周期状态
+        # region 初始化线程池注册表和生命周期状态
         self._gate = RLock()
         self._closing = Lock()
         self._pools: dict[str, ManagedExecutor] = {}
         self._closed = False
         # endregion
 
-    # 启动指定池，同名调用返回已启动的实例。
+    # 使用 settings 中的最大线程数和额外等待容量启动名为 name 的线程池。
+    # 同名线程池已启动时，直接返回已登记的实例。
     def start(self, name: str, settings: ExecutorConfig) -> ManagedExecutor:
 
-        # region 锁内复用已有池或登记新池
+        # region 在受理锁内复用或启动命名线程池
         with self._gate:
             if self._closed:
 
-                # region 管理器停止后拒绝再次启动池
+                # region 管理器已停止受理时拒绝启动线程池
                 raise RuntimeError(f"执行器管理器已关闭，无法启动线程池 {name}。")
                 # endregion
 
             if name not in self._pools:
 
-                # region 仅在首次启动成功后登记线程池
+                # region 指定名称尚未登记时创建线程池并登记
                 self._pools[name] = ManagedExecutor(name, settings, self._gate)
                 # endregion
 
             return self._pools[name]
         # endregion
 
-    # 读取一个已启动的池，未启动时给出池名。
+    # 返回 name 对应的已登记线程池。尚未登记时抛出包含该名称的 KeyError。
     def get(self, name: str) -> ManagedExecutor:
 
-        # region 按名称查找已启动的线程池
+        # region 在受理锁内查询已登记的线程池
         with self._gate:
-            try:
-                return self._pools[name]
-            except KeyError:
-
-                # region 找不到池时报告未启动
-                raise KeyError(f"线程池 {name} 尚未启动。") from None
-                # endregion
-
+            return self._pools[name]
         # endregion
 
-    # 停止所有池受理并等待已受理任务收尾；并发关闭者也等待排空。
+    # 停止所有线程池受理新任务，等待已受理任务完成。并发调用同样等待排空。
     def close(self) -> None:
 
-        # region 在受理锁内标记关闭，释放锁后等待工作线程
+        # region 停止线程池受理并等待已受理任务完成
+        # _closing 持有至 ExitStack 执行完关闭回调，使并发的 close() 调用也等待排空。
         with self._closing, ExitStack() as shutdown:
+            # 先释放 _gate，再由 ExitStack 等待线程池关闭，使工作线程仍可更新任务计数。
             with self._gate:
                 if self._closed:
 
-                    # region 已排空的管理器可重复关闭
+                    # region 前一次关闭结束后直接返回
                     return
                     # endregion
 

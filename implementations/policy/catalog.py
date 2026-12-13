@@ -49,7 +49,8 @@ class MySQLPolicyCatalog(PolicyCatalogReader):
     def snapshot(self, revision: int | None = None) -> PolicySnapshot:
 
         # region 校验指定修订并在单次读取中取得各文档的生效版本
-        # 指定历史修订时，修订号必须处于目录允许的范围。
+        # 以下条件全部满足时，拒绝读取指定修订。
+        # 调用方提供了 revision，且其值超出政策发布目录允许的范围。
         if (
             revision is not None
             and not 1 <= revision <= PolicyLimits.CATALOG_REVISION_MAX

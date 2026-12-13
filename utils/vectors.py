@@ -7,7 +7,8 @@ import math
 def normalize_vector(values: list[float], *, expected_dimensions: int) -> list[float]:
 
     # region 核对向量的维度和有限数值
-    # 输入维度不一致或含非有限元素时，拒绝向量归一化。
+    # 以下任意条件满足时，拒绝向量归一化。
+    # 输入维度与 expected_dimensions 不一致，或至少一个向量元素不是有限数值。
     if (
         len(values) != expected_dimensions
         or any(not math.isfinite(value) for value in values)

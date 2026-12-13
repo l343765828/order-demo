@@ -1,4 +1,6 @@
 import json
+import os
+import subprocess
 import sys
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
@@ -15,11 +17,11 @@ def settings():
     return {
         "mysql": {"host": "db", "port": 3306, "user": "demo", "password": "fixture-password"},
         "mcp": {"url": "http://localhost:8765/mcp", "port": 8765, "read_token": "x" * 32},
-        "qwen": {"base_url": "http://qwen.test:8000/v1", "model": " qwen-test ",
+        "qwen": {"base_url": "http://qwen.test:8000/v1", "model": "qwen-test",
                  "max_completion_tokens": 123, "timeout": 42},
         "policy": {"milvus_uri": "http://db:19530", "milvus_token": "fixture-token"},
-        "embedding": {"url": "http://embed.test:9000/custom/encode", "model": " encode-test ", "timeout": 7},
-        "reranker": {"url": "https://rank.test:8443/custom/rank", "model": " rank-test ", "timeout": 13},
+        "embedding": {"url": "http://embed.test:9000/custom/encode", "model": "encode-test", "timeout": 7},
+        "reranker": {"url": "https://rank.test:8443/custom/rank", "model": "rank-test", "timeout": 13},
         "order_preference_collection_prefix": "isolated_order_preferences",
         "executors": {"memory": {"max_workers": 1, "queue_capacity": 1}},
     }
@@ -52,7 +54,7 @@ def test_loads_complete_model_config(settings, config_file, monkeypatch):
 
 
 def test_shipped_config_includes_all_three_models():
-    config = load_config(DEFAULT_PATH, require_order_preferences=True)
+    config = load_config(DEFAULT_PATH)
     assert config.policy is not None
     assert config.embedding is not None
     assert config.reranker is not None
@@ -64,78 +66,48 @@ def test_shipped_config_includes_all_three_models():
     assert shipped["policy"]["milvus_collection"] == config.policy.milvus_collection
 
 
-@pytest.mark.parametrize("section,field,value", [
-    ("mcp", "url", "invalid-url"),
-    ("mcp", "port", 65536),
-    ("mysql", "host", "  "),
-    ("mysql", "database", "  "),
-    ("mysql", "database", "a" * 65),
-    ("policy", "catalog_database", "db "),
-    ("policy", "milvus_collection", "my collection"),
-])
-def test_cli_reports_invalid_connection_field_before_opening_mysql(
-    settings, config_file, monkeypatch, capsys, section, field, value,
-):
-    import cli
-
-    settings[section][field] = value
-    path = config_file(settings)
-    monkeypatch.setattr(sys, "argv", ["cli.py", "--message", "查一下 DEMO-1001"])
-    monkeypatch.setattr(cli, "load_config", lambda **kwargs: load_config(path, **kwargs))
-    mysql = Mock(side_effect=AssertionError("不应尝试连接 MySQL"))
-    monkeypatch.setattr(cli, "open_mysql_checkpointer", mysql)
-
-    assert cli.main() == 1
-    assert f"{section}.{field}" in capsys.readouterr().err
-    mysql.assert_not_called()
-
-
-def test_loads_config_for_commands_without_dialogue(settings, config_file):
-    for section in ("policy", "embedding", "reranker", "order_preference_collection_prefix"):
-        settings.pop(section)
+def test_load_config_preserves_model_name_from_json(settings, config_file):
+    settings["qwen"]["model"] = " qwen-test "
     config = load_config(config_file(settings))
-    assert config.mysql.host == "db"
-    assert config.mcp.read_token == "x" * 32
-    assert config.policy is config.embedding is config.reranker is None
+    assert config.qwen.model == " qwen-test "
 
 
-@pytest.mark.parametrize("prefix", [None, "", " ", False, True, 123, "1demo", "demo-preference", "偏好", "a" * 97])
-def test_invalid_preference_collection_prefix_reports_the_field(settings, config_file, prefix):
-    settings["order_preference_collection_prefix"] = prefix
-    with pytest.raises(ValueError, match="order_preference_collection_prefix"):
-        load_config(config_file(settings))
-
-
-@pytest.mark.parametrize("uri", ["http://", "db", "http://db:65536", "http://some db:19530",
-                                 "http://db:\t19530"])
-def test_dialogue_config_rejects_invalid_milvus_address(settings, config_file, uri):
-    settings["policy"]["milvus_uri"] = uri
-    with pytest.raises(ValueError, match=r"policy\.milvus_uri"):
-        load_config(config_file(settings), require_order_preferences=True)
-
-
-@pytest.mark.parametrize("args", [[], ["--message", "查一下 DEMO-1001"]])
-@pytest.mark.parametrize("field", ["policy", "policy.milvus_uri", "policy.milvus_token", "embedding",
-                                  "embedding.model", "order_preference_collection_prefix", "executors.memory"])
-def test_dialogue_cli_reports_missing_config_before_mysql(settings, config_file, monkeypatch, capsys, args, field):
-    import cli
-
-    section, _, key = field.partition(".")
-    if key:
-        del settings[section][key]
+@pytest.mark.parametrize("inherited_telemetry", [None, "true"])
+def test_dialogue_cli_disables_telemetry_before_mem0_loads(settings, config_file, tmp_path, inherited_telemetry):
+    env = os.environ.copy()
+    env["MEM0_DIR"] = str(tmp_path / "mem0")
+    if inherited_telemetry is None:
+        env.pop("MEM0_TELEMETRY", None)
     else:
-        del settings[section]
-    path = config_file(settings)
-    monkeypatch.setattr(sys, "argv", ["cli.py", *args])
-    monkeypatch.setattr(cli, "load_config", lambda **kwargs: load_config(path, **kwargs))
-    mysql = Mock(side_effect=AssertionError("不应尝试连接 MySQL"))
-    monkeypatch.setattr(cli, "open_mysql_checkpointer", mysql)
+        env["MEM0_TELEMETRY"] = inherited_telemetry
 
-    assert cli.main() != 0
-    result = capsys.readouterr()
-    assert field in result.err
-    assert not result.out
-    mysql.assert_not_called()
+    result = subprocess.run(
+        [sys.executable, "-X", "utf8", "-c", """
+from contextlib import nullcontext
+from unittest.mock import Mock, patch
+import runpy
+import sys
+
+from config import use_config
+
+use_config(sys.argv.pop())
+with patch("utils.checkpoint.open_mysql_checkpointer", return_value=nullcontext()):
+    with patch("utils.database.create_mysql_engine", return_value=Mock()):
+        with patch("utils.milvus.MilvusClient", side_effect=ConnectionError("fixture Milvus unavailable")):
+            with patch.object(sys, "argv", ["cli.py"]):
+                try:
+                    runpy.run_path("cli.py", run_name="__main__")
+                except SystemExit as exc:
+                    assert exc.code == 1
+
+telemetry = sys.modules["mem0.memory.telemetry"]
+assert telemetry.client_telemetry.posthog is None, "CLI imported Mem0 with PostHog enabled"
+assert telemetry.MEM0_TELEMETRY is False
+assert sys.modules["mem0.memory.main"].MEM0_TELEMETRY is False
+""", str(config_file(settings))],
+        cwd=Path(__file__).resolve().parents[1], env=env, capture_output=True, encoding="utf-8", timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 @pytest.mark.parametrize("args", [[], ["--message", "查一下 DEMO-1001"]])
@@ -163,12 +135,6 @@ def test_dialogue_cli_reports_mem0_startup_failure_before_receiving_messages(
     run.assert_not_called()
     open_mem0.assert_called_once()
     engine.dispose.assert_called_once()
-
-
-def test_rejects_removed_qwen_api_key(settings, config_file):
-    settings["qwen"]["api_key"] = "legacy-test-value"
-    with pytest.raises(ValueError, match="无法加载配置"):
-        load_config(config_file(settings))
 
 
 @pytest.mark.parametrize("args", [[], ["--message", "查一下 DEMO-1001"]])
@@ -209,138 +175,65 @@ def test_dialogue_cli_releases_dependencies_if_memory_pool_cannot_start(
     assert closed == ["lock_engine", "mem0", "engine", "checkpoint"]
 
 
-@pytest.mark.parametrize("args", [[], ["--message", "查一下 DEMO-1001"]])
-@pytest.mark.parametrize(("path", "value"), [
-    ("executors", None), ("executors.memory", False),
-    ("executors.memory.max_workers", None), ("executors.memory.max_workers", True),
-    ("executors.memory.max_workers", 0), ("executors.memory.max_workers", "1"),
-    ("executors.memory.queue_capacity", None), ("executors.memory.queue_capacity", -1),
-    ("executors.memory.queue_capacity", 1.0), ("executors.memory.unexpected", "private-value"),
-    ("embedding.timeout", "7"),
-])
-def test_invalid_dialogue_config_reports_field_before_mysql(settings, config_file, monkeypatch, capsys, args, path, value):
+def test_checkpoint_setup_uses_only_checkpoint_storage(settings, config_file, monkeypatch, capsys):
     import cli
 
-    *parents, field = path.split(".")
-    section = settings
-    for parent in parents:
-        section = section[parent]
-    if value is None and parents:
-        del section[field]
-    else:
-        section[field] = value
     file = config_file(settings)
-    monkeypatch.setattr(sys, "argv", ["cli.py", *args])
-    monkeypatch.setattr(cli, "load_config", lambda **kwargs: load_config(file, **kwargs))
-    mysql = Mock(side_effect=AssertionError("不应尝试连接 MySQL"))
-    monkeypatch.setattr(cli, "open_mysql_checkpointer", mysql)
-
-    assert cli.main() != 0
-    assert path in (diagnostic := capsys.readouterr().err)
-    assert "private-value" not in diagnostic
-    mysql.assert_not_called()
-
-
-@pytest.mark.parametrize("args", [["--init-checkpoints"], ["--history", "--session", "existing"]])
-def test_maintenance_modes_without_memory_config_do_not_open_the_pool(settings, config_file, monkeypatch, args):
-    import cli
-
-    del settings["executors"]
-    del settings["order_preference_collection_prefix"]
-    file = config_file(settings)
-    monkeypatch.setattr(sys, "argv", ["cli.py", *args])
-    monkeypatch.setattr(cli, "load_config", lambda **kwargs: load_config(file, **kwargs))
+    monkeypatch.setattr(sys, "argv", ["cli.py", "--init-checkpoints"])
+    monkeypatch.setattr(cli, "load_config", lambda: load_config(file))
     saver = Mock()
     monkeypatch.setattr(cli, "open_mysql_checkpointer", lambda *_args, **_kwargs: nullcontext(saver))
-    monkeypatch.setattr(cli, "create_mysql_engine", lambda _: Mock())
-    pool = Mock(side_effect=AssertionError("维护命令不应启动池"))
-    mem0 = Mock(side_effect=AssertionError("维护命令不应打开 Mem0"))
-    run = Mock(return_value=0)
-    monkeypatch.setattr(cli, "ExecutorManager", pool)
-    monkeypatch.setattr(cli, "open_order_preference_store", mem0)
-    monkeypatch.setattr(cli, "run_cli", run)
+    monkeypatch.setattr(cli, "create_mysql_engine", Mock(side_effect=AssertionError("无需会话连接池")))
 
     assert cli.main() == 0
-    pool.assert_not_called()
-    mem0.assert_not_called()
-    if "--init-checkpoints" in args:
-        saver.setup.assert_called_once()
-        run.assert_not_called()
-    else:
-        assert run.call_args.kwargs["preferences"] is None
-        assert run.call_args.kwargs["preference_scheduler"] is None
+    saver.setup.assert_called_once_with()
+    assert capsys.readouterr().out == "checkpoint 初始化完成。\n"
 
 
-@pytest.mark.parametrize("section", ["embedding", "reranker"])
-def test_policy_requires_both_model_sections(settings, config_file, section):
-    del settings[section]
-    with pytest.raises(ValueError, match="无法加载配置"):
-        load_config(config_file(settings))
+def test_history_restores_saved_checkpoint_without_dialogue_dependencies(
+    settings, config_file, monkeypatch, capsys,
+):
+    import cli
+    from langgraph.checkpoint.memory import InMemorySaver
+    from model.refund.flow import ExchangeMessage, OrderFlowNode
+    from utils.checkpoint import thread_config
+    from workflows.refund import build_graph
 
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("历史命令不得执行业务节点或启动对话依赖")
 
-@pytest.mark.parametrize(("section", "field"), [
-    ("qwen", "base_url"), ("qwen", "model"), ("qwen", "max_completion_tokens"), ("qwen", "timeout"),
-    ("embedding", "url"), ("embedding", "model"), ("embedding", "timeout"),
-    ("reranker", "url"), ("reranker", "model"), ("reranker", "timeout"),
-])
-def test_every_model_field_is_required(settings, config_file, section, field):
-    del settings[section][field]
-    with pytest.raises(ValueError, match="无法加载配置"):
-        load_config(config_file(settings))
+    session_id = "existing"
+    message = ExchangeMessage(role="user", content="查一下 DEMO-1001")
+    saver = InMemorySaver()
+    graph = build_graph(unexpected, unexpected, unexpected, saver, search=unexpected)
+    graph.update_state(thread_config(session_id), {
+        "trace_id": "saved-turn", "history": [message.model_dump(mode="json")], "refund_source": None,
+    }, as_node=OrderFlowNode.INTENT.value)
+    conversation = Mock(session_id=session_id)
+    conversation.history.return_value = [message]
+    conversations = Mock()
+    conversations.open.return_value = nullcontext(conversation)
 
+    file = config_file(settings)
+    monkeypatch.setattr(sys, "argv", ["cli.py", "--history", "--session", session_id])
+    monkeypatch.setattr(cli, "load_config", lambda: load_config(file))
+    monkeypatch.setattr(cli, "open_mysql_checkpointer", lambda *_args, **_kwargs: nullcontext(saver))
+    engine = Mock()
+    monkeypatch.setattr(cli, "create_mysql_engine", lambda _: engine)
+    monkeypatch.setattr(cli, "MySQLConversationService", lambda _: conversations)
+    monkeypatch.setattr(cli.qwen_client, "open_qwen_http_client", unexpected)
+    monkeypatch.setattr(cli, "ExecutorManager", unexpected)
+    monkeypatch.setattr(cli, "open_order_preference_store", unexpected)
+    monkeypatch.setattr(cli, "MySQLRefundDispatchService", unexpected)
 
-@pytest.mark.parametrize(("section", "field", "invalid"), [
-    ("qwen", "base_url", "ftp://qwen.test/v1"),
-    ("embedding", "url", "http://"),
-    ("reranker", "url", "http:rank.test"),
-    ("reranker", "url", "https://rank.test:65536/rank"),
-    ("embedding", "url", r"http://embed.test\encode"),
-    ("reranker", "url", "https://rank.test/custom/\x00rank"),
-    ("qwen", "model", "  "),
-    ("embedding", "model", 123),
-    ("reranker", "model", ""),
-    ("qwen", "max_completion_tokens", 0),
-    ("qwen", "max_completion_tokens", "123"),
-    ("qwen", "timeout", True),
-    ("embedding", "timeout", 0),
-    ("reranker", "timeout", 1.5),
-])
-def test_provided_models_are_validated_even_without_policy(settings, config_file, section, field, invalid):
-    del settings["policy"]
-    settings[section][field] = invalid
-    with pytest.raises(ValueError, match="无法加载配置"):
-        load_config(config_file(settings))
-
-
-@pytest.mark.parametrize("section", ["embedding", "reranker"])
-def test_optional_model_section_cannot_be_null(settings, config_file, section):
-    del settings["policy"]
-    settings[section] = None
-    with pytest.raises(ValueError, match="无法加载配置"):
-        load_config(config_file(settings))
-
-
-@pytest.mark.parametrize(("section", "field"), [
-    ("qwen", "extra"), ("embedding", "extra"), ("reranker", "extra"), ("policy", "model_base"),
-])
-def test_unknown_and_removed_fields_are_rejected_without_exposing_values(settings, config_file, section, field):
-    settings[section][field] = "fixture-private-value"
-    with pytest.raises(ValueError, match="无法加载配置") as error:
-        load_config(config_file(settings))
-    assert "fixture-private-value" not in str(error.value)
-    assert "fixture-password" not in str(error.value)
-    assert error.value.__suppress_context__
-
-
-def test_invalid_policy_connection_is_rejected_without_exposing_credentials(settings, config_file):
-    settings["policy"]["milvus_uri"] = " "
-    with pytest.raises(ValueError, match="无法加载配置") as error:
-        load_config(config_file(settings))
-    assert "fixture-token" not in str(error.value)
-
-
-def test_qwen_url_cannot_supply_implicit_http_credentials(settings, config_file):
-    settings["qwen"]["base_url"] = "http://fixture:fixture-private-value@qwen.test/v1"
-    with pytest.raises(ValueError, match="无法加载配置") as error:
-        load_config(config_file(settings))
-    assert "fixture-private-value" not in str(error.value)
+    assert cli.main() == 0
+    conversations.open.assert_called_once_with(session_id, cli.CONSUMER_ID)
+    engine.dispose.assert_called_once_with()
+    output = capsys.readouterr()
+    assert output.out == "会话：existing\nuser：查一下 DEMO-1001\n"
+    [loaded] = [json.loads(line) for line in output.err.splitlines()]
+    assert loaded["event"] == "session_loaded"
+    assert loaded["trace_id"] == "saved-turn"
+    assert loaded["checkpoint"] is True
+    assert loaded["messages"] == 1
+    assert loaded["pending_nodes"] == ["plan"]

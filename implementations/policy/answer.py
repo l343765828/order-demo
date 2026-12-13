@@ -55,7 +55,8 @@ def answer_policy(
         ))
         retry_focus = decision.retry_query
         index = decision.source_index
-        # 只有模型返回有效的候选序号，才采用本次回执中对应的条目。
+        # 以下条件全部满足时，采用本轮回执中的对应候选。
+        # 模型输出 PolicySelection 的候选序号非空，并落在 candidates 的索引范围内。
         if (
             index is not None
             and 0 <= index < len(candidates)
@@ -81,7 +82,8 @@ def answer_policy(
                     answer = selected.text
                 case PolicyEntryType.FAQ:
                     answer = FAQ_REFERENCE_SUFFIX.sub("", selected.text.split("\n", 1)[-1]).strip()
-            # 正文必须有内容，消费者询问到账时还必须包含到账表述。
+            # 以下条件全部满足时，采用候选正文。
+            # answer 有内容，且消费者未询问到账或 answer 包含到账表述。
             if (
                 answer
                 and (

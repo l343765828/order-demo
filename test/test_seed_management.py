@@ -1,4 +1,3 @@
-import json
 import sys
 from contextlib import nullcontext
 from pathlib import Path
@@ -94,10 +93,9 @@ def test_reset_requires_explicit_database_config(monkeypatch, capsys):
     assert '--config' in capsys.readouterr().err
 
 
-def test_seed_reports_invalid_config_before_opening_mysql(tmp_path, monkeypatch, capsys):
+def test_seed_reports_unreadable_json_before_opening_mysql(tmp_path, monkeypatch, capsys):
     path = tmp_path / 'settings.json'
-    path.write_text(json.dumps({'mysql': {'host': '\t', 'port': 3306, 'user': 'test',
-                                         'password': 'fixture-private-password'}}), encoding='utf-8')
+    path.write_text('{"mysql": {"password": "fixture-private-password"', encoding='utf-8')
     monkeypatch.setattr(sys, 'argv', ['manage.py', '--config', str(path), 'seed'])
     create_engine = Mock()
     monkeypatch.setattr(manage, 'create_mysql_engine', create_engine)
@@ -106,6 +104,6 @@ def test_seed_reports_invalid_config_before_opening_mysql(tmp_path, monkeypatch,
         manage.main()
 
     assert error.value.code == 1
-    assert 'mysql.host' in (diagnostic := capsys.readouterr().err)
+    assert 'JSONDecodeError' in (diagnostic := capsys.readouterr().err)
     assert 'fixture-private-password' not in diagnostic
     create_engine.assert_not_called()

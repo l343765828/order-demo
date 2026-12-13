@@ -79,7 +79,8 @@ class PolicyEvidence(StrictModel):
     def require_citations(self):
 
         # region 声明依据充分时至少提供一条政策引用
-        # 充分证据缺少可回查的引用时，调用方不能据此回答政策问题。
+        # 以下条件全部满足时，拒绝构造政策证据。
+        # PolicyEvidence.status 表明证据充分，且 citations 为空。
         if (
             self.status is PolicyEvidenceStatus.SUFFICIENT
             and not self.citations

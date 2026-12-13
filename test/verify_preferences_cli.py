@@ -150,14 +150,12 @@ def verify(source, evidence):
         port = probe.getsockname()[1]
     payload = json.loads(source.read_text(encoding="utf-8"))
     payload["mysql"]["database"] = name
+    payload["policy"].update(catalog_database=name, milvus_collection=name)
     payload["mcp"] = {"url": f"http://127.0.0.1:{port}/mcp", "port": port, "read_token": secrets.token_urlsafe(32)}
     payload.pop("refund_policy_events_dir", None)
 
     with tempfile.TemporaryDirectory(prefix="order-demo-retire-detail-") as directory:
         config = Path(directory) / "settings.json"
-        server_config = Path(directory) / "mcp.json"
-        server_config.write_text(json.dumps({key: value for key, value in payload.items() if key != "policy"}),
-                                 encoding="utf-8")
         with (isolated_order_preferences(payload, name),
               pymysql.connect(autocommit=True, **connection_config(settings.mysql)) as db, db.cursor() as cur):
             config.write_text(json.dumps(payload), encoding="utf-8")
@@ -171,7 +169,7 @@ def verify(source, evidence):
                 run("manage", config, "seed")
                 run("cli", config, "--init-checkpoints")
                 with tempfile.TemporaryFile() as log, subprocess.Popen(
-                    application_command("mcp_service.server", server_config), cwd=ROOT, stderr=log,
+                    application_command("mcp_service.server", config), cwd=ROOT, stderr=log,
                 ) as server:
                     try:
                         deadline = time.monotonic() + 15

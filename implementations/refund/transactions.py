@@ -31,12 +31,13 @@ def _execute(connection: Connection, *, request: SubmitMockRefundRequest, consum
     # region 先锁提交，校验请求匹配及授权来源的消费者归属
     dispatch = dispatch_repository.lock_dispatch(connection, key=request.idempotency_key)
     # 提交必须匹配本次请求的订单，且原始授权必须属于认证消费者。
+    # 以下任意条件满足时，拒绝本次提交。
+    # 1. 幂等键没有对应的持久提交。
+    # 2. 已锁定提交属于另一笔订单。
+    # 3. 授权原文不存在或会话不属于认证消费者。
     if (
-        # 幂等键没有对应的持久提交。
         dispatch is None
-        # 已锁定提交属于另一笔订单。
         or dispatch.order_id != request.order_id
-        # 授权原文不存在或会话不属于认证消费者。
         or not dispatch_repository.has_authorization_source(connection, dispatch=dispatch, consumer_id=consumer_id)
     ):
 
@@ -64,10 +65,11 @@ def _execute(connection: Connection, *, request: SubmitMockRefundRequest, consum
 
     # region 校验首次写入的授权与资格并按真实实付金额插入退款
     # 仅允许尚待执行且授权未撤销的提交首次写入退款。
+    # 以下任意条件满足时，拒绝首次写入退款。
+    # 1. 提交已完成、关闭或正在等待核对。
+    # 2. Host 已撤销本次首次写入的授权。
     if (
-        # 提交已完成、关闭或正在等待核对。
         dispatch.status is not DispatchStatus.PENDING
-        # Host 已撤销本次首次写入的授权。
         or dispatch.revoked_at is not None
     ):
 

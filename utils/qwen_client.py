@@ -1,5 +1,6 @@
 """适配免鉴权 Qwen 服务的 LangChain 请求。"""
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from langchain_openai import ChatOpenAI
@@ -40,7 +41,8 @@ class QwenChatOpenAI(ChatOpenAI):
         }
         payload["extra_headers"] = {**headers, **dict.fromkeys(ModelHTTP.OMITTED_OPENAI_HEADERS, omit)}
         choice = payload.get("tool_choice")
-        # 字符串形式的强制工具选择不受 Qwen 原生协议支持。
+        # 以下条件全部满足时，拒绝工具选择。
+        # 调用方传入字符串形式的 choice，且其值为 required 或 any。
         if (
             isinstance(choice, str)
             and choice in {"required", "any"}
@@ -61,10 +63,20 @@ def _empty_api_key() -> str:
     # endregion
 
 
+# 保证 Qwen 使用免鉴权协议，拒绝会让 HTTP 客户端生成认证头的地址内凭据。
+def require_unauthenticated_qwen_url(base_url: str) -> None:
+
+    # region 拒绝 QwenConfig.base_url 中的隐式认证信息
+    if urlsplit(base_url).username is not None:
+        raise ValueError("Qwen 地址不能包含用户信息")
+    # endregion
+
+
 # 使用配置创建 Qwen 聊天模型客户端，并接入指定的网络传输。
 def create_qwen_client(config: QwenConfig, **transport) -> QwenChatOpenAI:
 
-    # region 使用配置创建 Qwen 聊天模型客户端，并接入指定的网络传输
+    # region 创建免鉴权的 Qwen 聊天模型客户端
+    require_unauthenticated_qwen_url(config.base_url)
     return QwenChatOpenAI(
         model=config.model,
         base_url=config.base_url,

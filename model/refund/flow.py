@@ -156,7 +156,8 @@ class TaskObservation(StrictModel):
             raise ValueError("观察必须携带一种工具结果")
             # endregion
 
-        # 订单观察没有政策检索回执，不能携带退款政策依据。
+        # 以下条件全部满足时，拒绝构造调查观察。
+        # TaskObservation.policy_evidence 已提供，且 policy_result 没有本轮政策回执。
         if (
             self.policy_evidence is not None
             and self.policy_result is None

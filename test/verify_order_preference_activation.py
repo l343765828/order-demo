@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
 from contextlib import ExitStack, contextmanager
 from enum import StrEnum
 from pathlib import Path
@@ -173,7 +174,8 @@ def launch(argv):
     with ExitStack() as resources:
         active_config = json.loads(Path(services).read_text(encoding="utf-8-sig"))
         active_config.pop("refund_policy_events_dir", None)
-        active_config.update(json.loads(Path(config).read_text(encoding="utf-8-sig")))
+        isolated = json.loads(Path(config).read_text(encoding="utf-8-sig"))
+        active_config.update(mysql=isolated["mysql"], mcp=isolated["mcp"], qwen=isolated["qwen"])
         active_config["order_preference_collection_prefix"] = prefix
         folder = resources.enter_context(TemporaryDirectory())
         settings = Path(folder) / "settings.json"
@@ -392,7 +394,7 @@ def verify(development, services, evidence, *, confirmation=False, answer_check=
                   for suffix in ("candidates", "active", "candidates_entities", "active_entities"))
     with TemporaryDirectory(prefix="order-preference-02-config-") as folder:
         payload = json.loads(development.read_text(encoding="utf-8-sig"))
-        payload["qwen"] = settings.qwen.model_dump()
+        payload["qwen"] = asdict(settings.qwen)
         db_config = Path(folder) / "settings.json"
         db_config.write_text(json.dumps(payload), encoding="utf-8")
 

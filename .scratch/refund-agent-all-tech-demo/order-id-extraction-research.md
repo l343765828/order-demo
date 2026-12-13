@@ -19,4 +19,4 @@
 
 ## 对退款演示的参考
 
-本项目的常规路径已经让 Qwen 根据语境填写 `ConversationDecision.order_id`。正则同时从本轮原文找出候选，进入订单咨询分支后核对是否只有一个候选、模型编号是否与它一致。同一会话追问后只输入完整订单号时，意图节点可直接沿用资格咨询。最终 `get_order` 按已认证的消费者身份和订单号查询业务数据。 [意图节点](../../order_flow.py#L56) · [订单查询](../../mcp_service/orders/query.py#L7) · [MCP 服务边界](../../docs/adr/0006-refund-agent-mcp-service-boundary.md)
+查阅时，项目的常规路径由 Qwen 根据语境填写 `ConversationDecision.order_id`。正则同时从本轮原文找出候选，进入订单咨询分支后核对是否只有一个候选、模型编号是否与它一致。同一会话追问后只输入完整订单号时，意图节点可直接沿用资格咨询。最终 `get_order` 按已认证的消费者身份和订单号查询业务数据。可用 `git show 73d54c5:order_flow.py` 和 `git show 73d54c5:mcp_service/orders/query.py` 查看查阅时的实现。现行订单号提取约定见[订单号提取规格](../order-id-extraction/spec.md)，服务边界见 [MCP 服务边界](../../docs/adr/0006-refund-agent-mcp-service-boundary.md)。

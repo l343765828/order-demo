@@ -62,7 +62,8 @@ def _blocking_fact(qualification: RefundQualification) -> PolicyOrderFact | None
 def eligibility_query(qualification: RefundQualification, *, policy_question: str | None = None) -> str:
 
     # region 到账问题按所问主题检索，避免资格事实压过到账条款
-    # 消费者主动问到账时按原问题检索，避免订单资格条件压过到账条款。
+    # 以下条件全部满足时，保留消费者的原政策查询。
+    # policy_question 已提供，且询问的是到账约定。
     if (
         policy_question is not None
         and asks_about_funds_arrival(policy_question)
@@ -133,7 +134,8 @@ def _valid_excerpt(rule: EligibilityRule, text: str, *, handling: bool) -> bool:
     before = text[:start].rstrip(" \t")
     after = text[start + len(excerpt):].strip()
     boundaries = PolicyLimits.EXCERPT_BOUNDARIES
-    # 摘录起点或终点落在句中时，可能漏掉适用条件或例外。
+    # 任一组条件全部满足时，拒绝采用截断的摘录。
+    # 摘录前有正文且 before 的末尾不在句界内，或摘录后有正文且摘录去掉尾部空白后的末尾不在句界内。
     if (
         (before and before[-1] not in boundaries)
         or (after and excerpt.rstrip(" \t")[-1] not in boundaries)
@@ -157,7 +159,8 @@ def _valid_excerpt(rule: EligibilityRule, text: str, *, handling: bool) -> bool:
     # endregion
 
     # region 核对与办理拒绝冲突的整单原路条款时保留同条款内的显式限定和例外
-    # 办理轮次引用整单原路条款时，额外核对同条款内的限定与例外。
+    # 以下条件全部满足时，核对同一条款的限定与例外。
+    # 本轮正在办理退款，且 EligibilityExtraction.rules 中的 rule.outcome 为整单原路退款。
     if (
         handling
         and rule.outcome is PolicyEligibilityOutcome.FULL_ORIGINAL
@@ -165,14 +168,15 @@ def _valid_excerpt(rule: EligibilityRule, text: str, *, handling: bool) -> bool:
         omitted = f"{before}\n{after}"
         condition_pattern = PolicyLimits.REFUND_SCOPE_CONDITION_PATTERN
         # 摘录遗漏明示条件、例外，或没有提取全部必要条件时不能作为依据。
+        # 以下任意条件满足时，拒绝采用该摘录作为资格依据。
+        # 1. 摘录之外还有明示的适用范围。
+        # 2. 摘录之外还有明示例外。
+        # 3. 摘录之外还有以办理退款为结论的必要条件。
+        # 4. 摘录中的必要条件没有全部提取。
         if (
-            # 摘录之外还有明示的适用范围。
             PolicyLimits.EXPLICIT_SCOPE_WORD in omitted
-            # 摘录之外还有明示例外。
             or PolicyLimits.EXPLICIT_EXCEPTION_WORD in omitted
-            # 摘录之外还有以办理退款为结论的必要条件。
             or re.search(condition_pattern, omitted) is not None
-            # 摘录中的必要条件没有全部提取。
             or len(re.findall(condition_pattern, excerpt)) > len(rule.conditions)
         ):
 
@@ -344,23 +348,20 @@ def answer_eligibility(
         item = candidates.get(rule.source_index)
         eligibility_rule = rule.outcome is not PolicyEligibilityOutcome.UNSPECIFIED
         # 条款必须来自本轮正式候选，覆盖所问事项，并带有适用于订单事实的完整摘录。
+        # 以下任意条件满足时，跳过本次退款政策候选。
+        # 1. EligibilityExtraction.rules 中 rule.source_index 无法定位本轮正式候选。
+        # 2. 主动咨询的 rule.answers_policy_question 为假，或普通资格解释的 rule.outcome 没有资格结论。
+        # 3. rule.excerpt 为空白，或本轮询问到账且摘录缺少到账表述。
+        # 4. 摘录未通过正式候选原文与限定条件的核验，或规则不适用于本轮本人订单事实。
         if (
-            # 原始序号不属于本次回执的正式候选。
             item is None
-            # 主动调查须有直接回答问题的条款，普通资格解释须有可核验的资格结论。
             or not (rule.answers_policy_question if policy_question else eligibility_rule)
-            # 模型未返回可核对的原文。
             or not rule.excerpt.strip()
-            # 本轮问题明确涉及到账，但摘录没有说明该主题。
             or (
-                # 消费者问的是到账约定。
                 asks_about_arrival
-                # 摘录未包含到账表述，可能只说明资格或申请期限。
                 and FUNDS_ARRIVAL_TOPIC.search(rule.excerpt) is None
             )
-            # 摘录被截断、找不到原文或限定与例外没有对应项。
             or not _valid_excerpt(rule, item.text, handling=handling)
-            # 本人订单不满足限定、触发例外或存在未核实的条件。
             or not _applies(rule, facts)
         ):
 
@@ -382,7 +383,8 @@ def answer_eligibility(
             continue
             # endregion
 
-        # 条款只支持允许退款且程序允许整单原路时，条款缺少充分的退款方式依据。
+        # 以下条件全部满足时，将条款视为缺少退款方式依据。
+        # rule.outcome 只允许退款，且程序结论 expected 允许整单原路退款。
         if (
             rule.outcome is PolicyEligibilityOutcome.ALLOWED
             and expected is PolicyEligibilityOutcome.FULL_ORIGINAL
@@ -392,7 +394,8 @@ def answer_eligibility(
             continue
             # endregion
 
-        # 正式条款的资格结论与程序判定不同时，报告政策与执行规则的冲突。
+        # 以下条件全部满足时，记录政策冲突。
+        # rule.outcome 表达资格结论，且与程序的 expected 不同。
         if (
             eligibility_rule
             and rule.outcome is not expected
@@ -406,7 +409,8 @@ def answer_eligibility(
             return EligibilityAnswer(policy_message=_CONFLICT, evidence=conflict, retry_query=None)
             # endregion
 
-        # 本次因订单状态被拒时，条款必须能解释该状态为何影响资格。
+        # 以下条件全部满足时，将条款作为拒绝解释的候选。
+        # rule.outcome 表达资格结论，已构造去除阻断事实的对照订单，且该规则适用于对照订单。
         if (
             eligibility_rule
             and facts_without_blocking is not None

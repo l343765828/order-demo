@@ -1075,16 +1075,10 @@ def main():
             sock.bind(('127.0.0.1', 0))
             port = sock.getsockname()[1]
         settings['mysql']['database'] = namespace
-        if not business_only:
-            settings['policy'].update(catalog_database=namespace, milvus_collection=namespace)
+        settings['policy'].update(catalog_database=namespace, milvus_collection=namespace)
         settings['mcp'] = {'url': f'http://127.0.0.1:{port}/mcp', 'port': port,
                            'read_token': secrets.token_urlsafe(40), 'write_token': secrets.token_urlsafe(40)}
         settings['refund_policy_events_dir'] = str(events)
-        server_config = config
-        if business_only:
-            payload = {key: value for key, value in settings.items() if key != 'policy'}
-            server_config = path / 'mcp.json'
-            server_config.write_text(json.dumps(payload), encoding='utf-8')
         resources.enter_context(isolated_order_preferences(settings, namespace))
         config.write_text(json.dumps(settings), encoding='utf-8')
         isolated_settings = load_config(config)
@@ -1134,7 +1128,7 @@ def main():
                                     'rf_013': next(e.text for e in document.entries if e.clause_id == 'RF-013')})
                     finally:
                         engine.dispose()
-            with mcp_process(server_config, port) as log:
+            with mcp_process(config, port) as log:
                 if args.group == EXPLICIT_POLICY_GROUP:
                     check_explicit_policy(config, cursor, log, record, policy_version, smoke=args.smoke)
                 if args.group == POLICY_CONDITIONS_GROUP:

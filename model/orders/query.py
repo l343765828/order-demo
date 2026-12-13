@@ -51,7 +51,8 @@ class OrderQueryResult(StrictModel):
 
             # region 在兼容路径中为旧回执补齐发货字段
             details = data.get("order")
-            # 隔离状态查询收到省略发货字段的订单对象时，使用约定的空值。
+            # 以下条件全部满足时，给隔离状态查询补入可空的发货字段。
+            # 外部回执的 order 是字典，且该字典未提供 shipping_status。
             if (
                 isinstance(details, dict)
                 and "shipping_status" not in details
@@ -63,7 +64,8 @@ class OrderQueryResult(StrictModel):
 
         # region 校验状态与载荷，退款调查只接受完整的订单事实
         result = cls.model_validate(data)
-        # 退款调查收到本人订单但缺少发货事实时，拒绝采用该回执。
+        # 以下条件全部满足时，拒绝采用退款调查回执。
+        # 调用方要求完整发货事实，OrderQueryResult.order 存在，但其 shipping_status 为空。
         if (
             not allow_missing_shipping
             and result.order is not None

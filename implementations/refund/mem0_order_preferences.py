@@ -44,30 +44,35 @@ def _read_current_record(row: object, consumer_id: str) -> Mem0CurrentOrderPrefe
     # endregion
 
 
-# 为订单助手组装候选与生效 Mem0 客户端，历史 SQLite 随进程释放。
+# 使用 settings 打开候选偏好和已生效偏好的独立 Mem0 客户端，交付给对话入口。
+# 退出上下文时关闭客户端并删除临时 SQLite 历史。初始化失败时由 CLI 报告。
 @contextmanager
 def open_order_preference_store(settings: AppConfig) -> Iterator["Mem0OrderPreferences"]:
 
-    # region 取得已校验的实际 Mem0 配置并创建两个独立集合的连接
-    prefix, vector, embedding = settings.order_preference_collection_prefix, settings.policy, settings.embedding
-    assert prefix is not None and vector is not None and embedding is not None
+    # region 按运行配置打开偏好存储并管理客户端和临时历史的生命周期
+    # settings 来自默认的 config/local.json 或 use_config() 选定的配置文件。
+    # order_preference_collection_prefix 与两个固定后缀分别组成候选偏好和已生效偏好的 Milvus 集合名。
+    prefix = settings.order_preference_collection_prefix
     with ExitStack() as resources:
         try:
-            folder = resources.enter_context(TemporaryDirectory())
-            clients = [resources.enter_context(open_mem0_client(
-                vector=vector, embedding=embedding, qwen=settings.qwen,
-                dimensions=OrderPreferenceLimits.EMBEDDING_DIMENSIONS, collection=f"{prefix}{suffix}",
-                history_path=Path(folder) / f"{suffix}.sqlite", extraction_prompt=MEM0_ORDER_PREFERENCE_SYSTEM,
-                strong_reads=True,
-            )) for suffix in (OrderPreferenceLimits.CANDIDATE_COLLECTION_SUFFIX,
-                              OrderPreferenceLimits.ACTIVE_COLLECTION_SUFFIX)]
-        except Exception:
+            folder = Path(resources.enter_context(TemporaryDirectory()))
+            # policy.milvus_uri 和 policy.milvus_token 提供 Milvus 连接参数，embedding 和 qwen 提供模型配置。
+            candidates, active = [
+                resources.enter_context(open_mem0_client(
+                    vector=settings.policy, embedding=settings.embedding, qwen=settings.qwen,
+                    dimensions=OrderPreferenceLimits.EMBEDDING_DIMENSIONS, collection=f"{prefix}{suffix}",
+                    history_path=folder / f"{suffix}.sqlite", extraction_prompt=MEM0_ORDER_PREFERENCE_SYSTEM,
+                    strong_reads=True,
+                ))
+                for suffix in (OrderPreferenceLimits.CANDIDATE_COLLECTION_SUFFIX, OrderPreferenceLimits.ACTIVE_COLLECTION_SUFFIX)
+            ]
+        except Exception as exc:
 
-            # region 存储客户端无法组装时将启动故障交给 CLI
-            raise OrderPreferenceStorageError("订单偏好存储不可用") from None
+            # region 初始化失败时保留异常链，并由 CLI 报告失败
+            raise OrderPreferenceStorageError("订单偏好存储初始化失败") from exc
             # endregion
 
-        yield Mem0OrderPreferences(*clients)
+        yield Mem0OrderPreferences(candidates=candidates, active=active)
     # endregion
 
 
@@ -136,7 +141,8 @@ class Mem0OrderPreferences(OrderPreferenceStore):
 
         # region 从 Mem0 读取当前值并转换为面向消费者的字段
         current = self._current(consumer_id)
-        # 只有权威记录存在且已生效时才展示该偏好。
+        # 以下条件全部满足时，展示当前偏好。
+        # Mem0 返回消费者的权威记录，且记录的 state 已生效。
         if (
             current is not None
             and current.state is OrderPreferenceState.ACTIVE
@@ -191,7 +197,8 @@ class Mem0OrderPreferences(OrderPreferenceStore):
             return self._add(consumer_id, contents, state, revision=revision)
             # endregion
 
-        # 授权早于已受理的请求或未超过已提交的修订时，跳过旧任务或重放。
+        # 以下任意条件满足时，跳过旧任务或重放。
+        # 请求 revision 早于权威记录的 latest_authorization，或未超过已提交的 revision。
         if (
             revision < (current.latest_authorization or "")
             or revision <= (current.revision or "")
@@ -249,16 +256,17 @@ class Mem0OrderPreferences(OrderPreferenceStore):
                 # endregion
 
             # 读回的权威记录须匹配本人、目标状态、当前标志、正文及本次授权顺序。
+            # 以下条件全部满足时，确认本次操作写入了预期的权威记录。
+            # 1. 权威记录存在。
+            # 2. 权威记录属于当前消费者及本次待发布记录。
+            # 3. 向量存储确认生效标记已经写入。
+            # 4. 权威记录已标记为当前值。
+            # 5. 权威记录仍对应本次授权和应展示的值。
             if (
-                # 权威记录存在。
                 stored is not None
-                # 权威记录属于当前消费者及本次待发布记录。
                 and (stored.consumer_id, stored.identifier) == (consumer_id, identifier)
-                # 向量存储确认生效标记已经写入。
                 and stored.state is state
-                # 权威记录已标记为当前值。
                 and stored.current
-                # 权威记录仍对应本次授权和应展示的值。
                 and (stored.revision, stored.text, stored.latest_authorization) == (revision, contents, authorization)
             ):
 

@@ -70,10 +70,11 @@ def create_investigation_nodes(
         # 意图解析只有取得明确决定后才会进入后续节点。
         decision = cast(ConversationDecision, result.decision)
         # 本轮有明确办理指令且无需追问时，才可以建立退款办理授权。
+        # 以下条件全部满足时，建立本轮退款办理授权。
+        # 1. 目前没有需要先澄清的事项。
+        # 2. 资格咨询不会或不能生成办理授权。
         if (
-            # 目前没有需要先澄清的事项。
             result.reply is None
-            # 资格咨询不会或不能生成办理授权。
             and decision.intent is ConversationIntent.REFUND_REQUEST
         ):
 
@@ -82,10 +83,11 @@ def create_investigation_nodes(
             # 意图解析在办理目标缺失或不明确时已生成回复。
             order_id = cast(str, decision.order_id)
             # 入口具备可信原文和固定退款能力时才能关联本轮授权。
+            # 以下条件全部满足时，将本轮可信输入关联到办理授权。
+            # 1. 调用来自具备本轮可信输入的会话 Host。
+            # 2. 图已经配置固定退款能力。
             if (
-                # 调用来自具备本轮可信输入的会话 Host。
                 source is not None
-                # 图已经配置固定退款能力。
                 and refund is not None
             ):
                 authorization = AuthorizedRefundIntent(
@@ -129,10 +131,11 @@ def create_investigation_nodes(
             # endregion
 
         # 指定订单的资格咨询或已有授权的办理均先查本人订单。
+        # 以下任意条件满足时，安排本人订单查询。
+        # 1. 当前路径仅解释资格。
+        # 2. 当前路径已取得明确的办理授权。
         elif (
-            # 当前路径仅解释资格。
             decision.order_goal is OrderGoal.ELIGIBILITY
-            # 当前路径已取得明确的办理授权。
             or state.refund_authorization is not None
         ):
 
@@ -152,14 +155,15 @@ def create_investigation_nodes(
             )
             step = investigation.steps[0]
             # 查单计划必须只有一个目标一致且无前置依赖的订单步骤。
+            # 以下任意条件满足时，拒绝查单计划。
+            # 1. 普通查单计划没有恰好一个步骤。
+            # 2. 计划安排的首步不是订单调查步骤。
+            # 3. 计划中的订单号与当前意图确认的订单号不一致。
+            # 4. 唯一的查单步骤声明了前置依赖。
             if (
-                # 普通查单计划没有恰好一个步骤。
                 len(investigation.steps) != 1
-                # 计划安排的首步不是订单调查步骤。
                 or not isinstance(step, InvestigationStep)
-                # 计划中的订单号与当前意图确认的订单号不一致。
                 or step.order_id != decision.order_id
-                # 唯一的查单步骤声明了前置依赖。
                 or step.depends_on
             ):
                 emit(InvestigationEvent.PLAN_REJECTED.value, plan=investigation.model_dump(mode="json"))
@@ -240,12 +244,13 @@ def create_investigation_nodes(
         # region 政策步骤核对本轮查询和回执，区分检索失败与已收到候选结果
         if isinstance(step, PolicyStep):
             # 没有当前轮次和查询对应的政策回执时，按政策不可核实处理。
+            # 以下任意条件满足时，按政策依据不可核实处理。
+            # 1. 当前政策检索步骤没有收到政策工具回执。
+            # 2. 回执不属于当前会话轮次。
+            # 3. 工具实际查询的文本与当前步骤指定的文本不一致。
             if (
-                # 当前政策检索步骤没有收到政策工具回执。
                 not isinstance(event, PolicyToolEvent)
-                # 回执不属于当前会话轮次。
                 or event.trace_id != state.trace_id
-                # 工具实际查询的文本与当前步骤指定的文本不一致。
                 or event.query != step.query
             ):
                 emit(InvestigationEvent.OBSERVATION_REJECTED.value, step_id=step.step_id)
@@ -254,19 +259,16 @@ def create_investigation_nodes(
 
                 # region 补查修订或条目类型超出本轮范围时停止咨询
                 # 拒绝混用目录版本或把 FAQ 当作指定的正式条款。
+                # 以下任意条件满足时，拒绝采用政策检索回执。
+                # 1. PolicyStep.catalog_revision 已指定，且回执的目录修订不同。
+                # 2. 本轮检索范围为正式条款，且回执的候选包含非正式政策条目。
                 if (
-                    # 补查结果未沿用首次成功回执的修订。
                     (
-                        # 本轮步骤明确要求沿用首轮修订进行正式条款补查。
                         step.catalog_revision is not None
-                        # 目录修订改变会混用不同版本快照。
                         and event.result.catalog_revision != step.catalog_revision
                     )
-                    # 正式条款范围不允许工具返回 FAQ。
                     or (
-                        # 本步仅允许召回正式条款。
                         policy_mode(state) is PolicySearchMode.FORMAL
-                        # 工具回执混入其他条目类型。
                         and any(item.entry_type is not PolicyEntryType.POLICY for item in event.result.candidates)
                     )
                 ):
@@ -287,18 +289,16 @@ def create_investigation_nodes(
 
         # region 查单步骤核对订单和回执归属，区分查到、无可操作订单及服务失败
         # 缺少本轮的查单回执，或回执与本次订单查询不符时，无法采用结果。
+        # 以下任意条件满足时，拒绝采用查单回执。
+        # 1. 本步未收到 OrderToolEvent。
+        # 2. 回执的 trace_id 与 OrderState.trace_id 不同，或回执查询的 order_id 与 InvestigationStep.order_id 不同。
+        # 3. OrderToolEvent.result.order 存在，且其 order_id 与 InvestigationStep.order_id 不同。
         if (
-            # 当前查单步骤没有收到查单工具回执。
             not isinstance(event, OrderToolEvent)
-            # 查单回执不属于当前会话轮次。
             or event.trace_id != state.trace_id
-            # 工具实际查询的订单号与当前步骤指定的订单号不一致。
             or event.order_id != step.order_id
-            # 回执中的订单详情与当前步骤指定的订单不一致。
             or (
-                # 查单回执带回了一笔订单的详情。
                 event.result.order is not None
-                # 详情里的订单号与当前步骤指定的订单号不同。
                 and event.result.order.order_id != step.order_id
             )
         ):
@@ -416,12 +416,13 @@ def create_investigation_nodes(
 
             # region 尚无答复且本轮未补查时仅补查一次正式条款
             # 已给出补查文本且本轮尚无答复、也没有补查过时，才安排一次补查。
+            # 以下条件全部满足时，安排一次正式条款补查。
+            # 1. 本轮已检索的政策依据还不足以给出答复。
+            # 2. 政策答复模块提供了补查正式条款的查询文本。
+            # 3. 本轮调查尚未安排政策补查。
             if (
-                # 本轮已检索的政策依据还不足以给出答复。
                 reply is None
-                # 政策答复模块提供了补查正式条款的查询文本。
                 and retry
-                # 本轮调查尚未安排政策补查。
                 and not state.retry_query
             ):
                 emit(InvestigationEvent.REPLAN.value, decision=ReplanDecision(
@@ -479,21 +480,23 @@ def create_investigation_nodes(
         order = result.order
         business_decision = cast(ConversationDecision, state.decision)
         # 资格咨询查到本人订单且取得发货状态后，才按订单事实判断资格。
+        # 以下条件全部满足时，按本人订单事实判断退款资格。
+        # 1. 本轮是只读资格咨询。
+        # 2. 本轮已经从订单服务取得本人订单事实。
+        # 3. 资格咨询必须取得完整发货事实。
         if (
-            # 本轮是只读资格咨询。
             business_decision.order_goal is OrderGoal.ELIGIBILITY
-            # 本轮已经从订单服务取得本人订单事实。
             and order is not None
-            # 资格咨询必须取得完整发货事实。
             and order.shipping_status is not None
         ):
             qualification = qualify_refund(payment_status=order.payment_status, shipping_status=order.shipping_status,
                                            refund_status=order.refund_status)
             # 已确认订单合格且消费者没有索要依据时，直接回答资格。
+            # 以下条件全部满足时，直接回答已经核实的退款资格。
+            # 1. 订单符合退款资格。
+            # 2. 普通资格咨询没有请求政策依据。
             if (
-                # 订单符合退款资格。
                 qualification is RefundQualification.ELIGIBLE
-                # 普通资格咨询没有请求政策依据。
                 and business_decision.policy_request is None
             ):
 
@@ -558,16 +561,17 @@ def create_investigation_nodes(
         # region 验证当前正在处理原授权轮次及其已复核的提交信息
         prepared = state.prepared_refund
         # 提交必须来自当前活跃轮次，且仍与本轮已复核的授权一致。
+        # 以下任意条件满足时，阻止发送本次退款提交。
+        # 1. 图正在恢复而没有本轮消费者输入。
+        # 2. 该轮不是当前 CLI 正在处理的输入。
+        # 3. 本轮没有已复核的提交信息。
+        # 4. 提交来自其他轮次的追踪标识。
+        # 5. 提交关联的办理授权与当前授权不一致。
         if (
-            # 图正在恢复而没有本轮消费者输入。
             is_live is None
-            # 该轮不是当前 CLI 正在处理的输入。
             or not is_live(state.trace_id)
-            # 本轮没有已复核的提交信息。
             or prepared is None
-            # 提交来自其他轮次的追踪标识。
             or prepared.trace_id != state.trace_id
-            # 提交关联的办理授权与当前授权不一致。
             or prepared.authorization != state.refund_authorization
         ):
 
@@ -598,10 +602,11 @@ def create_investigation_nodes(
         # region 记录业务结果并按确定性模板生成回复
         result = cast(RefundResult, state.refund_result)
         # 消费者本轮明确索要依据时先核对能否解释，恢复的办理回执可直接回复。
+        # 以下条件全部满足时，核对本轮办理依据是否可解释。
+        # 1. 当前快照保留了本轮办理请求。
+        # 2. 消费者同时要求解释退款依据。
         if (
-            # 当前快照保留了本轮办理请求。
             state.decision is not None
-            # 消费者同时要求解释退款依据。
             and state.decision.policy_request is PolicyRequest.BASIS
         ):
 
@@ -609,24 +614,26 @@ def create_investigation_nodes(
             order_result = state.order_result
             order = order_result.order if order_result is not None else None
             # 原单及其对应的本人订单事实齐全时，才按这些事实查找依据。
+            # 以下条件全部满足时，用本人订单事实调查办理依据。
+            # 1. 办理已经确认退款单及其目标。
+            # 2. 最新一次已核验的本人订单与退款单一致。
+            # 3. 核验提交依据需要可信发货状态。
+            # 4. 真实回执属于该订单。
             if (
-                # 办理已经确认退款单及其目标。
                 result.refund is not None
-                # 最新一次已核验的本人订单与退款单一致。
                 and order is not None
-                # 核验提交依据需要可信发货状态。
                 and order.shipping_status is not None
-                # 真实回执属于该订单。
                 and result.refund.order_id == order.order_id
             ):
                 qualification = qualify_refund(payment_status=order.payment_status,
                                                shipping_status=order.shipping_status,
                                                refund_status=order.refund_status)
                 # 按退款成功前的事实或已核实的已有退款状态解释条款。
+                # 以下任意条件满足时，确定用于条款解释的资格。
+                # 1. 退款成功以提交前已核验的合格状态解释。
+                # 2. 回复原退款时，已有退款状态也经过可信查单核实。
                 if (
-                    # 退款成功以提交前已核验的合格状态解释。
                     result.status is RefundOutcome.SIMULATED_SUCCEEDED
-                    # 回复原退款时，已有退款状态也经过可信查单核实。
                     or qualification is RefundQualification.ALREADY_REFUNDED
                 ):
 
@@ -668,18 +675,16 @@ def policy_reply(state: OrderState, emit: Callable[..., None], message: str = PO
     # region 提交前拒绝或只读资格咨询使用可信的查单事实
     qualification = state.denial_qualification or state.policy_qualification
     # 查单事实与资格结论均已核实时，解释只读咨询或提交前拒绝的资格。
+    # 以下条件全部满足时，用政策依据解释只读咨询或提交前拒绝的结果。
+    # 1. OrderState.order_result 已提供可信的本人订单详情。
+    # 2. qualification 已取得本次调查采用的资格结论。
+    # 3. OrderState.refund_result 为空，或 OrderState.denial_qualification 记录了提交前拒绝的资格。
     if (
-        # 当前有经过核验的订单回执。
         state.order_result is not None
-        # 回执包含可信本人订单详情。
         and state.order_result.order is not None
-        # 本次政策调查采用了已核验的资格。
         and qualification is not None
-        # 需要展示本人订单事实和资格结论。
         and (
-            # 本轮只读，未进入办理。
             state.refund_result is None
-            # 本轮办理在提交前已按该资格被拒。
             or state.denial_qualification is not None
         )
     ):
@@ -700,10 +705,11 @@ def policy_reply(state: OrderState, emit: Callable[..., None], message: str = PO
 
     # region 等待条款时告知本轮未提交及后续明确办理所需的输入
     # 本轮明确要先看条款时，告知消费者须重新给出办理指令。
+    # 以下条件全部满足时，提示消费者需再发明确办理指令。
+    # 1. 快照已保存本轮意图。
+    # 2. 消费者要先看条款或把正式条款设为前提。
     if (
-        # 快照已保存本轮意图。
         state.decision is not None
-        # 消费者要先看条款或把正式条款设为前提。
         and state.decision.policy_request is PolicyRequest.BEFORE_REFUND
     ):
 
@@ -726,21 +732,18 @@ def investigation_failure(node: OrderFlowNode, state: OrderState, emit: Callable
 
     # region 政策调查失败时保留已确认的资格或办理结果
     # 资格拒绝、正在检索条款或通用政策咨询时，按政策调查路径生成降级答复。
+    # 以下任意条件满足时，按政策调查生成降级答复。
+    # 1. OrderState.denial_qualification 已记录待解释的拒绝原因。
+    # 2. OrderState.plan 已建立，且当前步骤是只读 PolicyStep。
+    # 3. OrderState.decision 已记录本轮决定，且 intent 为通用政策咨询。
     if (
-        # 执行失败前已确认需要解释的拒绝原因。
         state.denial_qualification is not None
-        # 本轮正在执行已安排的只读政策步骤。
         or (
-            # 本轮已生成调查计划。
             state.plan is not None
-            # 当前执行的是政策检索或解释。
             and isinstance(state.plan.steps[state.step_index], PolicyStep)
         )
-        # 当前消费者直接询问通用政策。
         or (
-            # 本轮已有明确的意图。
             state.decision is not None
-            # 该意图是通用政策咨询。
             and state.decision.intent is ConversationIntent.POLICY_QUESTION
         )
     ):
