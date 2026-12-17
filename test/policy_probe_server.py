@@ -6,7 +6,7 @@ from unittest.mock import patch
 import uvicorn
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mcp_service.server import open_app
-from config import load_config, use_config
+from config import load_config
 
 
 def empty_recall(backend, vector, mode, versions):
@@ -20,7 +20,6 @@ def empty_recall(backend, vector, mode, versions):
         return _recall(backend, vector, mode, versions)
 
 if __name__ == '__main__':
-    use_config(sys.argv[2])
     from implementations.policy.backend import PolicyBackend
     from implementations.policy import search
     from model.policy.status import PolicySearchMode
@@ -54,6 +53,6 @@ if __name__ == '__main__':
             return original_search(query, mode, backend, **options)
 
         search.search_policy = pause_supplement
-    settings = load_config()
+    settings = load_config(sys.argv[2])
     with open_app(settings) as app:
         uvicorn.run(app, host='127.0.0.1', port=int(sys.argv[1]), access_log=False, log_level='warning')

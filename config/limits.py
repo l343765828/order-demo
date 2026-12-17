@@ -67,7 +67,6 @@ class ConnectionLimits:
     MCP_HTTP_SECONDS: Final[int] = 90  # MCP HTTP 传输超时秒数。
     POLICY_SESSION_SECONDS: Final[int] = 90  # 政策调查会话读取超时秒数。
     POLICY_CALL_SECONDS: Final[int] = 60  # 政策调查工具调用超时秒数。
-    POLICY_BOUND_TOOL_SECONDS: Final[int] = 90  # 独立政策工具调用超时秒数。
     ORDER_CALL_SECONDS: Final[int] = 8  # 查单会话和工具调用超时秒数。
 
 

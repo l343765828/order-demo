@@ -71,6 +71,7 @@ def test_partial_mem0_initialization_closes_existing_clients(monkeypatch, tmp_pa
             embedding=EmbeddingConfig(url="http://embedding.test/v1/embeddings", model="embed", timeout=3),
             qwen=QwenConfig(base_url="http://model.test/v1", model="test", max_completion_tokens=10, timeout=3),
             dimensions=64, collection="isolated", history_path=tmp_path / "history.sqlite",
+            extraction_prompt="测试提取规则",
         ):
             pytest.fail("failed Mem0 startup did not stop CLI")
     for component in components.values():
@@ -104,6 +105,7 @@ def test_mem0_model_requests_use_only_configured_endpoints(monkeypatch, tmp_path
         embedding=EmbeddingConfig(url=url, model="embed", timeout=3),
         qwen=QwenConfig(base_url="http://model.test/v1", model="chat", max_completion_tokens=10, timeout=4),
         dimensions=1, collection="isolated", history_path=tmp_path / "history.sqlite",
+        extraction_prompt="测试提取规则",
     ) as memory:
         assert memory.llm.generate_response([{"role": "user", "content": "Ping"}]) == "OK"
         assert memory.embedding_model.embed("Ping") == [1.0]

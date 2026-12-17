@@ -95,7 +95,8 @@ def live_run(source, config_path, *, version, revision, workers, output, samples
     from model.refund.submission import RefundTurnSource
     from utils.checkpoint import thread_config
     from utils.qwen_client import create_qwen_client
-    from workflows.refund import build_graph, run_refund_turn
+    from refund_graph_fixture import build_test_graph
+    from workflows.refund import run_refund_turn
 
     class IsolatedRefund(RefundExecution):
         def __init__(self):
@@ -180,7 +181,7 @@ def live_run(source, config_path, *, version, revision, workers, output, samples
 
         with httpx.Client(timeout=settings.timeout, trust_env=False,
                           event_hooks={"request": [request_started], "response": [response_finished]}) as http:
-            graph = build_graph(QwenDecider(create_qwen_client(settings, http_client=http), emit), record_order, emit,
+            graph = build_test_graph(QwenDecider(create_qwen_client(settings, http_client=http), emit), record_order, emit,
                                 InMemorySaver(), search=search, refund=IsolatedRefund())
             history = []
             if sample["context"] == "history":

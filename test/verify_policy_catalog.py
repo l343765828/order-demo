@@ -21,8 +21,8 @@ from sqlalchemy.exc import DBAPIError
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from config import load_config, use_config
-from config.demo import DemoPolicy
+from config import load_config
+from policy_fixture import DemoPolicy
 from config.limits import PolicyCatalogTables
 from implementations.policy.backend import PolicyBackend
 from implementations.policy.catalog import MySQLPolicyCatalog, PolicyPublicationSession, PublicationConflict
@@ -38,7 +38,7 @@ from model.policy.evidence import PolicyEvidence
 from model.policy.search import PolicySearchResult, SearchPolicyRequest
 from model.policy.status import PolicyEntryType, PolicySearchMode, PolicySearchStatus
 from utils.database import create_mysql_engine
-from utils.mcp_client import bind_mcp_tool, open_mcp_client
+from utils.mcp_client import bind_mcp_tool, mcp_correlation_meta, open_mcp_client
 from launch_with_config import application_command
 from order_mysql_fixture import isolated_order_database, isolated_order_preferences
 from verify_conversation_mysql import assert_transaction_ended
@@ -133,9 +133,11 @@ async def check_receipts(settings, catalog, index, update, turn, evidence, probe
     cfg = load_config(settings).mcp
     async with open_mcp_client(cfg.url, token=cfg.read_token, read_timeout_seconds=90) as client:
         tool = await bind_mcp_tool(client, 'search_policy', PolicySearchResult.from_mcp)
+        trace = str(uuid4())
 
         async def call(query, mode=PolicySearchMode.CONSULTATION, revision=None):
-            return await tool.call(SearchPolicyRequest(query=query, mode=mode, catalog_revision=revision))
+            return await tool.call(SearchPolicyRequest(query=query, mode=mode, catalog_revision=revision),
+                                   timeout=90, meta=mcp_correlation_meta(trace, str(uuid4())))
 
         before = await call('退款回执上蓝色印章的含义是什么？')
         assert before.catalog_revision == 2 and before.status is PolicySearchStatus.OK
@@ -389,7 +391,6 @@ def main():
     parser.add_argument('--evidence', type=Path, required=True)
     args = parser.parse_args()
     settings = json.loads(args.config.read_text(encoding='utf-8'))
-    use_config(args.config)
     namespace = 'order_demo_policy05_' + uuid4().hex[:12]
     evidence = []
     with isolated_order_database(args.config) as (order_config, _), tempfile.TemporaryDirectory() as folder, pymysql.connect(

@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 from threading import Event
 from time import monotonic, sleep
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 import httpx
@@ -17,7 +17,7 @@ from sqlalchemy import event
 from sqlalchemy.exc import DBAPIError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from config import load_config, use_config
+from config import load_config
 from config.demo import CONSUMER_ID
 from config.limits import ConnectionLimits
 from implementations.refund import conversations, host
@@ -104,7 +104,6 @@ def verify(config_path, cursor):
     mysql = load_config(config_path).mysql
     engine = create_mysql_engine(mysql)
     competitor_engine = create_mysql_engine(mysql)
-    use_config(config_path)
     try:
         storage = conversations.MySQLConversationService(engine)
         competitor = conversations.MySQLConversationService(competitor_engine)
@@ -223,12 +222,13 @@ def verify(config_path, cursor):
 
                 host.run_cli(args, saver, create_qwen_client(settings.qwen, http_client=http),
                              settings=settings, conversations=storage,
-                             dispatches=MySQLRefundDispatchService(engine))
+                             dispatches=MySQLRefundDispatchService(engine), consumer_id=CONSUMER_ID,
+                             preferences=Mock(recognize=Mock(return_value=None), management=Mock(return_value=None)),
+                             preference_scheduler=Mock())
         assert messages(cursor, sid) == ((1, 'user', user.content),)
         assert_can_lock(cursor, sid)
         print('通过：归属、锁竞争与释放、物理连接丢弃、原文原子回滚、Host 流程失败后保留用户原文。')
     finally:
-        use_config(None)
         competitor_engine.dispose()
         engine.dispose()
 

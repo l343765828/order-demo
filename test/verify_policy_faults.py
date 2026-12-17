@@ -14,11 +14,13 @@ import httpx
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from model.policy.search import SearchPolicyRequest, PolicySearchResult
 from model.policy.status import PolicySearchMode, PolicySearchStatus
+from uuid import uuid4
+
 from config import DEFAULT_PATH, load_config
-from config.demo import DemoPolicy
+from policy_fixture import DemoPolicy
 from implementations.policy.backend import open_policy_backend
 from implementations.policy.source import SOURCE_PATH
-from utils.mcp_client import bind_mcp_tool, open_mcp_client
+from utils.mcp_client import bind_mcp_tool, mcp_correlation_meta, open_mcp_client
 from order_mysql_fixture import isolated_order_database, order_mcp_process
 
 mode = 'invalid_vector'
@@ -86,7 +88,8 @@ async def verify(mcp):
         tool = await bind_mcp_tool(client, 'search_policy', PolicySearchResult.from_mcp)
         for mode in ('invalid_vector','rerank_failure','rerank_timeout'):
             before = counts.copy()
-            result = await tool.call(SearchPolicyRequest(query='未发货能退款吗', mode=PolicySearchMode.FORMAL))
+            result = await tool.call(SearchPolicyRequest(query='未发货能退款吗', mode=PolicySearchMode.FORMAL),
+                                     timeout=60, meta=mcp_correlation_meta(str(uuid4()), str(uuid4())))
             assert result.status is PolicySearchStatus.FAILED and not result.candidates
             delta = {k:counts[k]-before[k] for k in counts}
             assert delta == ({'embedding':1,'rerank':0} if mode == 'invalid_vector' else {'embedding':1,'rerank':1})
@@ -97,7 +100,8 @@ async def verify_restarted(mcp):
     before = counts.copy()
     async with open_mcp_client(mcp.url, token=mcp.read_token, read_timeout_seconds=60) as client:
         tool = await bind_mcp_tool(client, 'search_policy', PolicySearchResult.from_mcp)
-        result = await tool.call(SearchPolicyRequest(query='未发货能退款吗', mode=PolicySearchMode.FORMAL))
+        result = await tool.call(SearchPolicyRequest(query='未发货能退款吗', mode=PolicySearchMode.FORMAL),
+                                 timeout=60, meta=mcp_correlation_meta(str(uuid4()), str(uuid4())))
         assert result.status is PolicySearchStatus.OK and result.candidates
     assert counts == before
     print('通过：MCP 重启后使用更新的两个模型地址，政策检索返回已重排候选。', flush=True)

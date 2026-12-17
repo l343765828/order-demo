@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from implementations.policy.source import read_policy_document
 from implementations.policy.backend import PolicyBackend
 from config import load_config
-from config.demo import DemoPolicy
+from policy_fixture import DemoPolicy
 from model.policy.catalog import PolicyVersion
 from model.policy.search import PolicyEntry
 from model.policy.status import PolicySearchMode

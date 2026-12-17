@@ -5,6 +5,7 @@ import runpy
 import sys
 from enum import StrEnum
 from pathlib import Path
+from unittest.mock import patch
 
 
 class CaptureEvent(StrEnum):
@@ -14,6 +15,10 @@ class CaptureEvent(StrEnum):
 
 def application_command(module: str, config_path: Path, *app_args: str) -> list[str]:
     return [sys.executable, str(Path(__file__).resolve()), module, str(config_path), *app_args]
+
+
+def use_isolated_config(config_path: str | Path):
+    return patch("config.DEFAULT_PATH", Path(config_path))
 
 
 def capture_schema_responses(event, *schemas):
@@ -51,14 +56,12 @@ def capture_schema_responses(event, *schemas):
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from config import use_config
-
     launcher, module, config_path, *app_args = sys.argv
-    use_config(config_path)
     if module == "cli" and app_args[:1] == ["--capture-intent-model"]:
         from model.refund.intent import IntentDecision
 
         capture_schema_responses(CaptureEvent.INTENT, IntentDecision)
         app_args = app_args[1:]
     sys.argv = [launcher, *app_args]
-    runpy.run_module(module, run_name="__main__", alter_sys=True)
+    with use_isolated_config(config_path):
+        runpy.run_module(module, run_name="__main__", alter_sys=True)

@@ -7,15 +7,14 @@ from unittest.mock import Mock
 import httpx
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
-from pydantic import TypeAdapter, ValidationError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from config import load_config
+from config.demo import CONSUMER_ID
 from implementations.refund.host import run_cli
 from implementations.refund import host
 from model.orders.query import OrderQueryResult
 from model.refund.flow import InvestigationPlan, OrderToolEvent
-from model.refund.preference import PreferenceCommand
 from utils.qwen_client import create_qwen_client
 
 
@@ -31,10 +30,14 @@ def host_cli(capsys):
             messages.append(message)
             return len(messages)
 
-        return nullcontext(SimpleNamespace(session_id=session, history=lambda: list(messages), append=append))
+        return nullcontext(SimpleNamespace(session_id=session, history=lambda: list(messages), append=append,
+                                           order_preference_follow_up=lambda _: None))
 
     conversations = SimpleNamespace(open=open_session)
     settings = load_config()
+
+    preferences = Mock(recognize=Mock(return_value=None), management=Mock(return_value=None),
+                       priority=Mock(return_value=None))
 
     def run(message):
         def unexpected(_request):
@@ -44,7 +47,8 @@ def host_cli(capsys):
         with httpx.Client(transport=httpx.MockTransport(unexpected)) as http:
             assert run_cli(args, saver, create_qwen_client(settings.qwen, http_client=http),
                            settings=settings, conversations=conversations,
-                           dispatches=Mock()) == 0
+                           dispatches=Mock(), consumer_id=CONSUMER_ID, preferences=preferences,
+                           preference_scheduler=Mock()) == 0
         return capsys.readouterr().out
 
     return run, histories["session"]
@@ -108,15 +112,3 @@ def test_retired_detail_preserves_status_number_follow_up(host_cli, monkeypatch,
     assert "请提供一个要查询的演示订单编号。" in run(query)
     assert "请提供一个要查询的演示订单编号。" in run("是")
     assert "未找到可操作的订单。" in run("我的订单号是 DEMO-1001，这次请详细回答。")
-
-
-@pytest.mark.parametrize("command", [
-    {"action": "list", "consumer_id": "DEMO-USER-02"},
-    {"action": "list", "value": "brief"},
-    {"action": "delete", "key": "response_detail", "value": "brief"},
-    {"action": "set", "key": "refund_amount", "value": "brief"},
-    {"action": "set", "key": "response_detail", "value": "custom"},
-])
-def test_preference_contract_rejects_identity_and_uncontrolled_fields(command):
-    with pytest.raises(ValidationError):
-        TypeAdapter(PreferenceCommand).validate_python(command)

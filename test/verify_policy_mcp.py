@@ -8,13 +8,13 @@ import sys
 import time
 import tempfile
 from pathlib import Path
+from uuid import uuid4
 import httpx2
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from model.policy.search import SearchPolicyRequest, PolicySearchResult
 from model.policy.status import PolicySearchMode, PolicySearchStatus
 from config import DEFAULT_PATH
-from utils.mcp_client import bind_mcp_tool, open_mcp_client
-from implementations.policy.tool import make_policy_tool
+from utils.mcp_client import bind_mcp_tool, mcp_correlation_meta, open_mcp_client
 from launch_with_config import application_command
 
 
@@ -30,15 +30,18 @@ async def verify(url, token, expect_failure):
         assert set(policy.input_schema['required']) == {'query', 'mode'}
         assert set(policy.output_schema['properties']) == {'status', 'event_id', 'candidates', 'catalog_revision'}
         tool = await bind_mcp_tool(client, 'search_policy', PolicySearchResult.from_mcp)
+        trace = str(uuid4())
         if expect_failure:
-            result = await tool.call(SearchPolicyRequest(query='退款', mode=PolicySearchMode.FORMAL), timeout=60)
+            result = await tool.call(SearchPolicyRequest(query='退款', mode=PolicySearchMode.FORMAL), timeout=60,
+                                     meta=mcp_correlation_meta(trace, str(uuid4())))
             assert result.status is PolicySearchStatus.FAILED and not result.candidates
             print('milvus unavailable: failed, empty candidates, event=', result.event_id)
             return
         for mode, query in (('consultation', '已支付但没发货可以退款吗'),
                             ('formal', '已支付但没发货可以退款吗'),
                             ('consultation', '会员积分如何兑换航空里程')):
-            result = PolicySearchResult.model_validate(await make_policy_tool(tool, mode).ainvoke({'query':query}))
+            result = await tool.call(SearchPolicyRequest(query=query, mode=PolicySearchMode(mode)), timeout=90,
+                                     meta=mcp_correlation_meta(trace, str(uuid4())))
             assert result.status is PolicySearchStatus.OK and result.candidates
             assert all(c.version == '1.0' for c in result.candidates)
             if mode == 'formal': assert all(c.entry_type == 'policy' for c in result.candidates)

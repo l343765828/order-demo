@@ -25,12 +25,12 @@ def build_graph(
     decide: Decide,
     investigate: InvestigateOrder,
     emit: Callable[..., None],
-    checkpointer: BaseCheckpointSaver | None = None,
+    checkpointer: BaseCheckpointSaver,
     *,
     search: SearchPolicy,
-    refund: RefundExecution | None = None,
-    is_live: Callable[[str], bool] | None = None,
-    investigate_status: InvestigateOrder | None = None,
+    refund: RefundExecution,
+    is_live: Callable[[str], bool],
+    investigate_status: InvestigateOrder,
 ) -> RefundGraph:
 
     # region 创建退款调查节点和流程图
@@ -85,7 +85,7 @@ def build_refund_history_graph(checkpointer: BaseCheckpointSaver) -> RefundGraph
 
 
 # 为对话和历史查询使用同一套节点连线与检查点状态规则。
-def _compile_graph(graph: StateGraph, checkpointer: BaseCheckpointSaver | None) -> RefundGraph:
+def _compile_graph(graph: StateGraph, checkpointer: BaseCheckpointSaver) -> RefundGraph:
 
     # region 定义路由，已有回复时结束，否则创建条件边，进入指定节点
     # 添加条件边，使已给出本轮答复的来源节点直接结束。

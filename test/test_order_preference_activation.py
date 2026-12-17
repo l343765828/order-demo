@@ -251,7 +251,7 @@ def test_cli_only_publishes_supported_reviewed_candidate_after_reply(
                 result = host.run_cli(SimpleNamespace(session=session, message=message, history=False), saver,
                                       create_qwen_client(config.qwen, http_client=http), settings=config,
                                       conversations=SimpleNamespace(open=open_session), dispatches=Mock(),
-                                      preferences=service,
+                                      consumer_id="DEMO-USER-01", preferences=service,
                                       preference_scheduler=BackgroundOrderPreferenceScheduler(service.activate, pool.submit))
             finally:
                 manager.close()

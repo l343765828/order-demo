@@ -20,9 +20,3 @@ class DemoSeed:
     SHIPPED_AMOUNT_FEN: Final = 29900
     OTHER_CONSUMER_ID: Final = "DEMO-USER-02"  # 归属隔离样本。
     OTHER_AMOUNT_FEN: Final = 5900
-
-
-# 定义演示退款政策的发布基线。
-class DemoPolicy:
-    DOCUMENT_ID: Final = "DEMO-REFUND-POLICY"  # 演示政策的文档编号。
-    BASELINE_VERSION: Final = "1.0"  # 工单 15 已使用的演示政策版本。

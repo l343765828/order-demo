@@ -21,7 +21,7 @@ from model.orders.query import GetOrderRequest, OrderDetails, OrderQueryResult
 from model.orders.status import OrderQueryStatus, PaymentStatus, RefundStatus, ShippingStatus
 from model.policy.search import PolicyCandidate, PolicySearchResult
 from model.policy.status import PolicyEntryType, PolicySearchMode, PolicySearchStatus
-from utils.mcp_client import controlled_mcp_http
+from utils.mcp_client import controlled_mcp_http, mcp_correlation_meta
 
 
 @pytest.mark.parametrize(
@@ -62,18 +62,19 @@ async def check_fault(fault, expected, resends, tmp_path):
                     tool = await bind_echo(client)
                     assert client.protocol_version == "2026-07-28"
                     args = EchoInput(value=fault, trace_id=trace)
+                    meta = mcp_correlation_meta(trace, str(uuid.uuid4()))
                     if high_level:
                         result = await client.call_tool("probe_echo", args.model_dump(mode="json"))
                         assert EchoResult.model_validate(result.structured_content).trace_id == trace
                     elif isinstance(expected, type):
                         with pytest.raises(expected, match="input|output|structured|schema"):
-                            await tool.call(args)
+                            await tool.call(args, timeout=5, meta=meta)
                     elif isinstance(expected, int):
                         with pytest.raises(MCPError) as error:
-                            await tool.call(args, timeout=0.5 if fault == "delay-probe" else 5)
+                            await tool.call(args, timeout=0.5 if fault == "delay-probe" else 5, meta=meta)
                         assert error.value.code == expected
                     else:
-                        assert (await tool.call(args)).trace_id == trace
+                        assert (await tool.call(args, timeout=5, meta=meta)).trace_id == trace
                 with pytest.raises(RuntimeError, match="async context"):
                     _ = client.session
             assert http.is_closed
@@ -128,9 +129,12 @@ async def check_discovery(tmp_path):
         with probe_process(log, schema_fault=schema_fault) as (url, _):
             async with Client(streamable_http_client(url)) as client:
                 tool = await bind_echo(client)
-                assert (await tool.call(EchoInput(value="blue", trace_id="trace"))).value == "blue"
+                trace = str(uuid.uuid4())
+                assert (await tool.call(EchoInput(value="blue", trace_id=trace), timeout=10,
+                                        meta=mcp_correlation_meta(trace, str(uuid.uuid4())))).value == "blue"
                 if schema_fault == "output":
-                    assert (await tool.call(EchoInput(value="zero-pid", trace_id="trace"))).server_pid == 0
+                    assert (await tool.call(EchoInput(value="zero-pid", trace_id=trace), timeout=10,
+                                            meta=mcp_correlation_meta(trace, str(uuid.uuid4())))).server_pid == 0
 
 
 def test_decorated_tools_keep_the_service_contract(monkeypatch, capsys):

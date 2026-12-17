@@ -306,7 +306,7 @@ def open_app(settings: AppConfig) -> Iterator[ASGIApp]:
     with ExitStack() as resources:
         engine = create_mysql_engine(settings.mysql)
         resources.callback(engine.dispose)
-        database = settings.policy.catalog_database if settings.policy is not None else settings.mysql.database
+        database = settings.policy.catalog_database
         catalog_engine = engine
         if database != settings.mysql.database:
 

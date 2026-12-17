@@ -45,9 +45,9 @@ def create_investigation_nodes(
     investigate: InvestigateOrder,
     emit: Callable[..., None],
     search: SearchPolicy,
-    refund: RefundExecution | None = None,
-    is_live: Callable[[str], bool] | None = None,
-    investigate_status: InvestigateOrder | None = None,
+    refund: RefundExecution,
+    is_live: Callable[[str], bool],
+    investigate_status: InvestigateOrder,
 ) -> dict[OrderFlowNode, InvestigationNodeHandler]:
 
     # region 定义意图识别节点
@@ -82,14 +82,8 @@ def create_investigation_nodes(
             source = state.refund_source
             # 意图解析在办理目标缺失或不明确时已生成回复。
             order_id = cast(str, decision.order_id)
-            # 入口具备可信原文和固定退款能力时才能关联本轮授权。
-            # 以下条件全部满足时，将本轮可信输入关联到办理授权。
-            # 1. 调用来自具备本轮可信输入的会话 Host。
-            # 2. 图已经配置固定退款能力。
-            if (
-                source is not None
-                and refund is not None
-            ):
+            # 仅在 OrderState.refund_source 含有本轮已保存消息的来源时建立办理授权。
+            if source is not None:
                 authorization = AuthorizedRefundIntent(
                     consumer_id=source.consumer_id, session_id=source.session_id,
                     source_message_sequence=source.source_message_sequence, order_id=order_id,
@@ -209,7 +203,7 @@ def create_investigation_nodes(
         else:
             decision = cast(ConversationDecision, state.decision)
             status_only = decision.order_goal is OrderGoal.STATUS
-            query_order = (investigate_status or investigate) if status_only else investigate
+            query_order = investigate_status if status_only else investigate
             event = query_order(step, state.trace_id)
         return OrderStateUpdate(event=event)
         # endregion
@@ -451,7 +445,6 @@ def create_investigation_nodes(
         if state.refund_authorization is not None:
 
             # region 办理优先核对原退款及未决提交，资格拒绝继续只读检索
-            assert refund is not None
             refund_result = refund.preflight(state.refund_authorization, result, state.trace_id)
             if refund_result is not None:
                 denial = refund_result.order_state_denial
@@ -535,7 +528,6 @@ def create_investigation_nodes(
     def review_refund(state: OrderState) -> OrderStateUpdate:
 
         # region 将已核验的本轮输入交给固定业务能力进行最终复核
-        assert refund is not None
         assert state.refund_authorization is not None
         current = refund.read_current_order(state.refund_authorization, state.trace_id)
         result = refund.review(state.refund_authorization, state.trace_id, current)
@@ -562,14 +554,12 @@ def create_investigation_nodes(
         prepared = state.prepared_refund
         # 提交必须来自当前活跃轮次，且仍与本轮已复核的授权一致。
         # 以下任意条件满足时，阻止发送本次退款提交。
-        # 1. 图正在恢复而没有本轮消费者输入。
-        # 2. 该轮不是当前 CLI 正在处理的输入。
-        # 3. 本轮没有已复核的提交信息。
-        # 4. 提交来自其他轮次的追踪标识。
-        # 5. 提交关联的办理授权与当前授权不一致。
+        # 1. OrderState.trace_id 不属于 CLI 正在处理的输入，例如从 checkpoint 恢复时没有本轮输入。
+        # 2. 本轮没有已复核的提交信息。
+        # 3. 提交来自其他轮次的追踪标识。
+        # 4. 提交关联的办理授权与当前授权不一致。
         if (
-            is_live is None
-            or not is_live(state.trace_id)
+            not is_live(state.trace_id)
             or prepared is None
             or prepared.trace_id != state.trace_id
             or prepared.authorization != state.refund_authorization
@@ -584,7 +574,6 @@ def create_investigation_nodes(
         # endregion
 
         # region 使用当前有效提交继续单次发送
-        assert refund is not None
         result = refund.send(prepared)
         denial = result.order_state_denial
         if denial is not None:

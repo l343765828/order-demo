@@ -15,7 +15,8 @@ from model.refund.intent import IntentDecision
 from model.refund.status import OrderGoal, RefundReason
 from model.refund.submission import RefundTurnSource
 from utils.qwen_client import create_qwen_client
-from workflows.refund import build_graph, load_refund_state, run_refund_turn
+from refund_graph_fixture import build_test_graph
+from workflows.refund import load_refund_state, run_refund_turn
 
 
 def model_result(order_id=None, *, status="missing", evidence=None, intent="order_question", goal="status",
@@ -82,7 +83,7 @@ def test_model_selected_order_reaches_plan_using_one_strict_intent_request(curre
 
     settings = QwenConfig(base_url="http://qwen.test/v1", model="Qwen3-8B", max_completion_tokens=512, timeout=19)
     with httpx.Client(transport=httpx.MockTransport(respond)) as http:
-        graph = build_graph(QwenDecider(create_qwen_client(settings, http_client=http), emit),
+        graph = build_test_graph(QwenDecider(create_qwen_client(settings, http_client=http), emit),
                             investigate, emit, search=no_tool)
         previous = ExchangeMessage(role="user", content="之前问的是 DEMO-9000。")
         result = run_turn(graph, current, history=[previous])
@@ -121,7 +122,7 @@ def test_no_unique_order_prompts_for_this_turns_number(current, status, reply):
         assert schema is IntentDecision
         return schema.model_validate(model_result(status=status))
 
-    graph = build_graph(decide, no_tool, lambda *_a, **_kw: None, search=no_tool)
+    graph = build_test_graph(decide, no_tool, lambda *_a, **_kw: None, search=no_tool)
     state = run_turn(graph, current, history=[ExchangeMessage(role="user", content="查 DEMO-1003")])
     assert state.reply == reply and state.plan is None
 
@@ -157,11 +158,11 @@ def test_checkpoint_restores_eligibility_and_distinguishes_new_requests(current,
         return schema.model_validate({"steps": [{"step_id": "order", "kind": "inspect_order", "order_id": "DEMO-1002",
                                                 "depends_on": [], "completion": "取得查询结果"}]})
 
-    first_graph = build_graph(decide, no_tool, lambda *_a, **_kw: None, saver, search=no_tool)
+    first_graph = build_test_graph(decide, no_tool, lambda *_a, **_kw: None, saver, search=no_tool)
     first = run_turn(first_graph, previous, trace_id="first")
     assert first.reply == "请提供要咨询资格的演示订单编号。"
 
-    graph = build_graph(decide, unavailable_order, lambda *_a, **_kw: None, saver, search=no_tool)
+    graph = build_test_graph(decide, unavailable_order, lambda *_a, **_kw: None, saver, search=no_tool)
     snapshot, next_nodes = load_refund_state(graph, "session")
     assert not next_nodes and snapshot.eligibility_question == previous
     assert snapshot.decision.model_dump(mode="json") == {
@@ -185,7 +186,7 @@ def test_failed_classification_keeps_eligibility_question_available_for_retry():
         return schema.model_validate(next(outputs))
 
     saver = InMemorySaver()
-    graph = build_graph(decide, unavailable_order, lambda *_a, **_kw: None, saver, search=no_tool)
+    graph = build_test_graph(decide, unavailable_order, lambda *_a, **_kw: None, saver, search=no_tool)
     question = "这笔订单可以整单退款吗？"
     first = run_turn(graph, question, trace_id="first")
     history = [*first.history, ExchangeMessage(role="assistant", content=first.reply)]
@@ -235,7 +236,7 @@ def test_invalid_model_output_or_timeout_uses_existing_fallback(invalid):
 
     settings = QwenConfig(base_url="http://qwen.test/v1", model="Qwen3-8B", max_completion_tokens=512, timeout=19)
     with httpx.Client(transport=httpx.MockTransport(respond)) as http:
-        graph = build_graph(QwenDecider(create_qwen_client(settings, http_client=http), emit), no_tool, emit, search=no_tool)
+        graph = build_test_graph(QwenDecider(create_qwen_client(settings, http_client=http), emit), no_tool, emit, search=no_tool)
         state = run_turn(graph, "查 DEMO-1002")
 
     assert len(calls) == 1
@@ -288,7 +289,7 @@ def test_model_order_selection_cannot_replace_independent_refund_authorization(c
 
     dispatches = Mock()
     refund = RefundExecution(dispatches, Mock(), emit)
-    graph = build_graph(decide, unavailable_order if expected else no_tool, emit,
+    graph = build_test_graph(decide, unavailable_order if expected else no_tool, emit,
                         search=no_tool, refund=refund, is_live=lambda _: True)
     source = RefundTurnSource(consumer_id="consumer", session_id="session", source_message_sequence=1)
     state = run_turn(graph, current, source=source)
@@ -310,7 +311,7 @@ def test_bare_refund_after_policy_asks_for_a_new_order_number(message):
         return schema.model_validate(dict(model_result(intent="policy_question", goal=None),
                                           policy_request="before_refund"))
 
-    graph = build_graph(decide, no_tool, lambda *_a, **_kw: None, search=no_tool)
+    graph = build_test_graph(decide, no_tool, lambda *_a, **_kw: None, search=no_tool)
     previous = ExchangeMessage(role="user", content="先告诉我 DEMO-1002 适用的条款，我再决定是否退。")
     state = run_turn(graph, message, history=[previous])
 

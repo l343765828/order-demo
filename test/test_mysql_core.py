@@ -77,7 +77,7 @@ import utils.mcp_client, utils.mem0_client, utils.mem0_milvus, utils.milvus, uti
 import utils.qwen_client, utils.sql_loader, utils.vectors
 import repositories.conversation_repository, repositories.dispatch_repository, repositories.order_repository
 import repositories.demo_data_repository, repositories.policy_catalog_repository
-import repositories.preference_repository, repositories.refund_repository
+import repositories.refund_repository
 for name in sys.modules:
     assert name.split('.')[0] not in {
         'implementations', 'workflows', 'mcp_service', 'cli', 'manage', 'publish_policy', 'dbutils',
@@ -107,7 +107,7 @@ def test_mcp_entry_disposes_process_engine_on_exit(tmp_path, monkeypatch, raises
     if catalog_database is not None:
         settings['policy']['catalog_database'] = catalog_database
     path.write_text(json.dumps(settings), encoding='utf-8')
-    monkeypatch.setattr(config, '_config_path', path)
+    monkeypatch.setattr(config, 'DEFAULT_PATH', path)
     monkeypatch.setattr(sys, 'argv', ['mcp-service'])
     lifecycle = []
 

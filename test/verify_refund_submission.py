@@ -25,8 +25,9 @@ from pymilvus import MilvusClient
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from config import load_config, use_config
-from config.demo import CONSUMER_ID, DemoPolicy
+from config import load_config
+from config.demo import CONSUMER_ID
+from policy_fixture import DemoPolicy
 from order_mysql_fixture import isolated_order_preferences
 from implementations.policy.backend import PolicyBackend
 from implementations.policy.catalog import MySQLPolicyCatalog
@@ -44,7 +45,7 @@ from model.refund.status import DispatchStatus, RefundEvent, RefundOutcome, Refu
 from model.refund.submission import GetRefundResultRequest, RefundResult, SubmitMockRefundRequest
 from utils.events import log_event
 from utils.mcp_client import bind_mcp_tool, mcp_correlation_meta, open_mcp_client
-from launch_with_config import application_command
+from launch_with_config import application_command, use_isolated_config
 from policy_condition_checks import extracted_policy_rules
 from verify_order_cli import read_events
 from verify_policy_catalog import cli_publish
@@ -244,7 +245,8 @@ async def direct_submission(config, order, key, *, writer=True, arguments=None):
             assert result.is_error
             return 'tool_error'
         tool = await bind_mcp_tool(client, 'submit_mock_refund', RefundResult.model_validate)
-        result = await tool.call(SubmitMockRefundRequest(order_id=order, idempotency_key=key))
+        result = await tool.call(SubmitMockRefundRequest(order_id=order, idempotency_key=key),
+                                 timeout=15, meta=mcp_correlation_meta(str(uuid4()), str(uuid4())))
         return result.model_dump(mode='json')
 
 
@@ -281,7 +283,6 @@ def check_server(config, cursor):
 
 
 def probe(module, config, fault, args):
-    use_config(config)
     settings = load_config(config)
     assert settings.mysql.database.startswith('order_demo_r07_')
     if module == 'mcp_service.server':
@@ -321,7 +322,8 @@ def probe(module, config, fault, args):
         if (config.parent / 'db-faults').exists():
             observe_cli_db_boundary(settings)
     sys.argv = [module, *args]
-    runpy.run_module(module, run_name='__main__', alter_sys=True)
+    with use_isolated_config(config):
+        runpy.run_module(module, run_name='__main__', alter_sys=True)
 
 
 def install_mcp_db_faults():
@@ -419,7 +421,7 @@ def install_investigation_probe():
 
     decide = host.QwenDecider.__call__
 
-    def observe(step, trace, emit, *, settings, mode=None):
+    def observe(step, trace, emit, *, settings, mode=None, allow_missing_shipping=False):
         event = str(uuid4())
         tool_call = f'probe-{event}'
         if isinstance(step, InvestigationStep):
@@ -434,7 +436,7 @@ def install_investigation_probe():
                 tool = await bind_mcp_tool(client, 'search_policy', PolicySearchResult.from_mcp)
                 return await tool.call(SearchPolicyRequest(query=step.query, mode=mode,
                                                            catalog_revision=step.catalog_revision),
-                                       meta=mcp_correlation_meta(trace, event))
+                                       timeout=90, meta=mcp_correlation_meta(trace, event))
 
         emit('probe_readonly_investigation', tool='search_policy')
         return PolicyToolEvent(event_id=event, trace_id=trace, model_tool_call_id=tool_call,
@@ -633,7 +635,7 @@ def check_amount(config, cursor, log, record):
 
 def check_policy_and_storage_faults(config, cursor, log, record):
     marker = config.parent / 'policy-fault'
-    dir_events = Path(load_config(config).refund_policy_events_dir)
+    dir_events = Path(json.loads(config.read_text(encoding='utf-8'))['refund_policy_events_dir'])
     seed_order(cursor, 'DEMO-1007')
     seed_dispatch(cursor, 'DEMO-1007', revoked=True)
     for fault, reply, orders in (
@@ -1046,7 +1048,6 @@ def main():
     if args.investigation_probe and args.group not in ('safety', 'outcomes', 'qualification'):
         parser.error('--investigation-probe requires the safety, outcomes or qualification group')
     business_only = args.group in ('qualification', 'outcomes')
-    use_config(args.config)
     settings = json.loads(args.config.read_text(encoding='utf-8'))
     namespace = 'order_demo_r07_' + uuid4().hex[:12]
     mysql_options = connection_config(load_config(args.config).mysql)

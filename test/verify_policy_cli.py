@@ -21,7 +21,7 @@ from langgraph.checkpoint.mysql.pymysql import PyMySQLSaver
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from config import DEFAULT_PATH, load_config
-from config.demo import DemoPolicy
+from policy_fixture import DemoPolicy
 from implementations.policy.backend import PolicyBackend
 from implementations.policy.answer import NO_EVIDENCE, POLICY_UNAVAILABLE
 from implementations.policy.source import SOURCE_PATH, read_policy_document
@@ -30,7 +30,7 @@ from model.policy.evidence import PolicyEvidence
 from model.policy.search import PolicyEntry, PolicySearchResult, SearchPolicyRequest, policy_chunk_id
 from model.policy.status import PolicyEntryType, PolicyEvidenceStatus, PolicySearchMode, PolicySearchStatus
 from model.refund.status import RefundEvent
-from utils.mcp_client import bind_mcp_tool, open_mcp_client
+from utils.mcp_client import bind_mcp_tool, mcp_correlation_meta, open_mcp_client
 from utils.mysql import connection_config, mysql_connection
 from launch_with_config import application_command
 from order_mysql_fixture import isolated_order_database, isolated_order_preferences
@@ -144,18 +144,22 @@ async def check_revision_receipts(path):
     settings = load_config(path).mcp
     async with open_mcp_client(settings.url, token=settings.read_token, read_timeout_seconds=90) as client:
         tool = await bind_mcp_tool(client, "search_policy", PolicySearchResult.from_mcp)
+        trace = str(uuid4())
         query = "退款后多久能到账？"
-        empty = await tool.call(SearchPolicyRequest(query=query, mode=PolicySearchMode.CONSULTATION))
+        empty = await tool.call(SearchPolicyRequest(query=query, mode=PolicySearchMode.CONSULTATION),
+                                timeout=90, meta=mcp_correlation_meta(trace, str(uuid4())))
         assert empty.status is PolicySearchStatus.OK and not empty.candidates
         assert empty.catalog_revision is not None
         followup = await tool.call(SearchPolicyRequest(query=query, mode=PolicySearchMode.FORMAL,
-                                                       catalog_revision=empty.catalog_revision))
+                                                       catalog_revision=empty.catalog_revision),
+                                   timeout=90, meta=mcp_correlation_meta(trace, str(uuid4())))
         assert followup.status is PolicySearchStatus.OK and followup.candidates
         assert followup.catalog_revision == empty.catalog_revision
         assert all(item.version == DemoPolicy.BASELINE_VERSION and item.entry_type is PolicyEntryType.POLICY
                    for item in followup.candidates)
         unknown = await tool.call(SearchPolicyRequest(query=query, mode=PolicySearchMode.FORMAL,
-                                                      catalog_revision=empty.catalog_revision + 1))
+                                                      catalog_revision=empty.catalog_revision + 1),
+                                  timeout=90, meta=mcp_correlation_meta(trace, str(uuid4())))
         assert unknown.status is PolicySearchStatus.FAILED and not unknown.candidates and unknown.catalog_revision is None
         return {"case": "跨进程空回执、同修订正式补查及未知修订", "tool_results": [
             result.model_dump(mode="json") for result in (empty, followup, unknown)

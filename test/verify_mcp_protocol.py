@@ -18,7 +18,7 @@ from mcp.client.streamable_http import streamable_http_client
 from protocol_probe_contracts import EchoInput, EchoResult
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from utils.mcp_client import bind_mcp_tool, controlled_mcp_http
+from utils.mcp_client import bind_mcp_tool, controlled_mcp_http, mcp_correlation_meta
 
 
 @contextmanager
@@ -70,7 +70,8 @@ async def run(url: str, launcher_pid: int) -> None:
         streamable_http_client(url, http_client=http), read_timeout_seconds=10,
     ) as client:
         tool = await bind_echo(client)
-        data = await tool.call(EchoInput(value="blue", trace_id=trace))
+        data = await tool.call(EchoInput(value="blue", trace_id=trace), timeout=10,
+                               meta=mcp_correlation_meta(trace, str(uuid.uuid4())))
         assert (data.value, data.trace_id) == ("blue", trace) and data.server_pid != os.getpid()
         print(
             f"host_pid={os.getpid()} server_pid={data.server_pid} launcher_pid={launcher_pid} "

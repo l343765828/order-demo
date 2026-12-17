@@ -22,7 +22,8 @@ from model.refund.submission import (
 )
 from model.refund.status import ConversationIntent, RefundOutcome, RefundReason
 from utils.checkpoint import thread_config
-from workflows.refund import build_graph, run_refund_turn
+from refund_graph_fixture import build_test_graph
+from workflows.refund import run_refund_turn
 
 
 @pytest.mark.parametrize('contract,payload', [
@@ -146,7 +147,7 @@ def test_refund_turn_separates_policy_investigation_from_authorization(scenario,
 
     search = Mock(side_effect=search_policy)
     resume_policy = scenario == 'independent_policy_cited'
-    graph = build_graph(decide, investigate, lambda name, **fields: events.append((name, fields)),
+    graph = build_test_graph(decide, investigate, lambda name, **fields: events.append((name, fields)),
                         checkpointer=InMemorySaver() if resume_policy else None,
                         search=search, refund=refund, is_live=lambda trace: trace == 'current')
     turn = OrderTurn(
@@ -237,7 +238,7 @@ def test_resuming_prepared_checkpoint_without_live_consumer_turn_cannot_send():
     def forbidden(*_, **__):
         pytest.fail("恢复 checkpoint 时不得开始调查或发送写请求")
 
-    graph = build_graph(forbidden, forbidden, lambda *_a, **_k: None, InMemorySaver(),
+    graph = build_test_graph(forbidden, forbidden, lambda *_a, **_k: None, InMemorySaver(),
                         search=forbidden, is_live=lambda _: False)
     config = thread_config('previous-session')
     authorization = AuthorizedRefundIntent(consumer_id='consumer', session_id='previous-session',

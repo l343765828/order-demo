@@ -1,6 +1,6 @@
 """按配置创建 Mem0 客户端并管理全部连接的生命周期。"""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from functools import partial
 import json
@@ -31,13 +31,11 @@ _UNUSED_API_KEY: Final = "unused-local-probe"
 
 
 # 打开 collection 对应的 Mem0 客户端，dimensions 是集合的向量维度，history_path 是 SQLite 历史文件。
-# 调用方在上下文内使用客户端，退出时由本函数关闭连接。response_callback 由 SDK 在收到模型响应后调用，
-# 缺省时不调用回调。extraction_prompt 缺省时沿用 SDK 的提取提示。strong_reads 为真时对主集合启用强一致读取。
+# extraction_prompt 指定原生偏好提取的系统提示。Milvus 主集合使用强一致读取，退出时释放连接。
 @contextmanager
 def open_mem0_client(
     *, vector: PolicyConfig, embedding: EmbeddingConfig, qwen: QwenConfig, dimensions: int,
-    collection: str, history_path: Path, response_callback: Callable | None = None,
-    extraction_prompt: str | None = None, strong_reads: bool = False,
+    collection: str, history_path: Path, extraction_prompt: str,
 ) -> Iterator["Memory"]:
 
     # region 加载 Mem0 SDK 并核对 Qwen 免鉴权约束
@@ -89,7 +87,7 @@ def open_mem0_client(
     # endregion
 
     # region 构造 Mem0 SDK 配置并注册项目的 Milvus 适配器
-    # 订单助手传入从 config/local.json 或 use_config() 所选文件读取的 policy、embedding 和 qwen。
+    # 订单助手传入应用配置的 policy、embedding 和 qwen。
     # policy.milvus_uri 和 policy.milvus_token 用于连接 Milvus，collection 由调用方指定。
     configuration = MemoryConfig(
         vector_store={"provider": "milvus", "config": {
@@ -104,7 +102,7 @@ def open_mem0_client(
             # Mem0 2.2.1 可选择 OpenAI 或 OpenRouter 构造路径，两者均指向配置的 qwen.base_url。
             "model": qwen.model, "openai_base_url": qwen.base_url, "openrouter_base_url": qwen.base_url,
             "api_key": _UNUSED_API_KEY,
-            "temperature": 0, "max_tokens": qwen.max_completion_tokens, "response_callback": response_callback,
+            "temperature": 0, "max_tokens": qwen.max_completion_tokens,
         }},
         history_db_path=str(history_path),
     )
@@ -131,15 +129,12 @@ def open_mem0_client(
         completion = partial(chat.create, extra_body={"chat_template_kwargs": {"enable_thinking": False}},
                              extra_headers=omitted, timeout=qwen.timeout)
 
-        # 转发 Mem0 的模型请求。原生提取可使用调用方提供的系统提示，模型响应先按提取契约校验。
+        # 转发 Mem0 的模型请求，替换原生提取的系统提示并按契约校验模型响应。
         def complete(*, messages, **kwargs):
 
             # region 识别原生提取并应用调用方指定的系统提示
             native_extraction = messages[0]["content"] == ADDITIVE_EXTRACTION_PROMPT
-            # 以下条件全部满足时，替换 Mem0 发给模型的首条系统消息内容。
-            # 1. messages[0]["content"] 等于 Mem0 的 ADDITIVE_EXTRACTION_PROMPT。
-            # 2. 调用方传入了 extraction_prompt。
-            if native_extraction and extraction_prompt is not None:
+            if native_extraction:
 
                 # region 保留角色及其他消息，只替换 SDK 提取规则的内容
                 messages = [{**messages[0], "content": extraction_prompt}, *messages[1:]]
@@ -191,16 +186,11 @@ def open_mem0_client(
         embeddings.create = partial(embeddings.create, extra_headers=omitted, timeout=embedding.timeout)
         # endregion
 
-        # region 按调用方要求绑定 Milvus 主集合的强一致读取
-        if strong_reads:
-
-            # region 为主集合的回读和语义召回启用强一致读取
-            milvus = memory.vector_store.client
-            for method in ("get", "query", "search"):
-                setattr(milvus, method, partial(getattr(milvus, method),
-                                               consistency_level=MilvusSettings.STRONG_CONSISTENCY))
-            # endregion
-
+        # region 为 Milvus 主集合的回读和语义召回启用强一致读取
+        milvus = memory.vector_store.client
+        for method in ("get", "query", "search"):
+            setattr(milvus, method, partial(getattr(milvus, method),
+                                           consistency_level=MilvusSettings.STRONG_CONSISTENCY))
         # endregion
 
         # region 交付客户端并在退出时释放按需打开的实体集合连接

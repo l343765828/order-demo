@@ -8,7 +8,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from enum import StrEnum
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -20,7 +20,7 @@ from pymilvus import MilvusClient
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from config import load_config, use_config
+from config import load_config
 from config.demo import CONSUMER_ID
 from config.limits import OrderPreferenceLimits
 from implementations.refund.mem0_order_preferences import Mem0OrderPreferences
@@ -36,7 +36,7 @@ from model.refund.order_preference import (
 )
 from utils.events import log_event
 from utils.mem0_client import open_mem0_client
-from launch_with_config import CaptureEvent, capture_schema_responses
+from launch_with_config import CaptureEvent, capture_schema_responses, use_isolated_config
 from order_mysql_fixture import isolated_order_database, order_mcp_process
 from verify_preferences_cli import run
 
@@ -85,14 +85,13 @@ def memories(services, prefix):
 
     with TemporaryDirectory(prefix="order-preference-02-history-") as folder, ExitStack() as resources:
         with patch.dict(os.environ, {"MEM0_DIR": folder}), patch.object(MilvusClient, "create_collection", create_strong):
-            from mem0.memory import main as mem0_main
-
-            resources.enter_context(patch.object(mem0_main, "ADDITIVE_EXTRACTION_PROMPT", MEM0_ORDER_PREFERENCE_SYSTEM))
             clients = [resources.enter_context(open_mem0_client(
                 vector=settings.policy, embedding=settings.embedding, qwen=settings.qwen,
                 dimensions=OrderPreferenceLimits.EMBEDDING_DIMENSIONS, collection=name,
-                history_path=Path(folder) / f"{name}.sqlite", response_callback=native_output,
+                history_path=Path(folder) / f"{name}.sqlite", extraction_prompt=MEM0_ORDER_PREFERENCE_SYSTEM,
             )) for name in names]
+            for client in clients:
+                client.llm.config.response_callback = native_output
             yield clients
 
 
@@ -180,7 +179,7 @@ def launch(argv):
         folder = resources.enter_context(TemporaryDirectory())
         settings = Path(folder) / "settings.json"
         settings.write_text(json.dumps(active_config), encoding="utf-8")
-        use_config(settings)
+        resources.enter_context(use_isolated_config(settings))
         if fault == "configured_init_error":
             resources.enter_context(patch.object(mem0_order_preferences, "open_mem0_client",
                                                  side_effect=ConnectionError("隔离验收注入初始化失败")))
@@ -213,7 +212,9 @@ def launch(argv):
                 return original_decode(raw, allow_missing_shipping=allow_missing_shipping)
 
             resources.enter_context(patch.object(OrderQueryResult, "from_mcp", classmethod(decode)))
-        return cli.main(order_preferences=ObservedMemory(candidates, active, fault))
+        resources.enter_context(patch.object(cli, "open_order_preference_store",
+                                             return_value=nullcontext(ObservedMemory(candidates, active, fault))))
+        return cli.main()
 
 
 def verify_confirmation(turn, check, active_records):

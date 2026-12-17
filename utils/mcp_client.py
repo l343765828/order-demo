@@ -63,10 +63,10 @@ class _BoundMcpTool(Generic[Result]):
         self._decode_result = decode_result
         # endregion
 
-    # 发送已构造的请求模型，并将 SDK 接收的结构化结果转换成业务模型。
+    # 按 timeout 指定的秒数发送单次请求，meta 携带本轮及工具调用的关联标识。
+    # 将 MCP SDK 接收的结构化结果转换为业务模型。
     async def call(
-        self, arguments: BaseModel, *, timeout: float | None = None,
-        meta: RequestParamsMeta | None = None,
+        self, arguments: BaseModel, *, timeout: float, meta: RequestParamsMeta,
     ) -> Result:
 
         # region 通过会话接口发送一次请求，避免高层接口自动追加调用

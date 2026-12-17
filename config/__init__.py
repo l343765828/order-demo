@@ -8,7 +8,6 @@ from config.demo import DEMO_DATABASE
 from config.limits import ExecutorPool, PolicyLimits
 
 DEFAULT_PATH: Final = Path(__file__).with_name("local.json")
-_config_path = DEFAULT_PATH
 _ORDER_PREFERENCE_PREFIX_FIELD: Final = "order_preference_collection_prefix"
 _EXECUTORS_FIELD: Final = "executors"
 _DEFAULT_MCP_LISTEN_HOST: Final = "127.0.0.1"
@@ -120,16 +119,14 @@ class AppConfig:
     order_preference_collection_prefix: str
     # 应用命名线程池配置，包含查单长期偏好的 memory 池。
     executors: dict[str, ExecutorConfig]
-    # 旧流程的政策事件目录，旧配置未提供时为 None。
-    refund_policy_events_dir: str | None = None
 
 
 # 读取一份完整的 JSON 配置并构造 AppConfig。读取失败时向启动入口报告配置文件及异常类型。
-# path 指定本次读取的文件。省略时沿用 use_config() 选定的路径，初始默认为 config/local.json。
+# path 指定本次读取的文件，省略时读取 config/local.json。
 def load_config(path: str | Path | None = None) -> AppConfig:
 
     # region 选定本次启动使用的配置文件
-    source = Path(path) if path is not None else _config_path
+    source = Path(path) if path is not None else DEFAULT_PATH
     # endregion
 
     # region 读取所选配置并构造应用配置
@@ -146,7 +143,6 @@ def load_config(path: str | Path | None = None) -> AppConfig:
             reranker=RerankerConfig(**data["reranker"]),
             order_preference_collection_prefix=data[_ORDER_PREFERENCE_PREFIX_FIELD],
             executors={pool.value: ExecutorConfig(**pool_configs[pool.value]) for pool in ExecutorPool},
-            refund_policy_events_dir=data.get("refund_policy_events_dir"),
         )
     except (OSError, ValueError, TypeError, KeyError) as exc:
 
@@ -154,13 +150,4 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         raise ValueError(f"无法加载配置 {source}（{type(exc).__name__}）。") from None
         # endregion
 
-    # endregion
-
-
-# 设置后续加载配置时使用的路径，未指定时恢复默认路径。
-def use_config(path: str | Path | None) -> None:
-
-    # region 设置后续加载配置时使用的路径，未指定时恢复默认路径
-    global _config_path
-    _config_path = Path(path) if path is not None else DEFAULT_PATH
     # endregion

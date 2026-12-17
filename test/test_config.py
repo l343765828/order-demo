@@ -84,14 +84,14 @@ def test_dialogue_cli_disables_telemetry_before_mem0_loads(settings, config_file
     result = subprocess.run(
         [sys.executable, "-X", "utf8", "-c", """
 from contextlib import nullcontext
+from pathlib import Path
 from unittest.mock import Mock, patch
 import runpy
 import sys
 
-from config import use_config
-
-use_config(sys.argv.pop())
-with patch("utils.checkpoint.open_mysql_checkpointer", return_value=nullcontext()):
+with patch("config.DEFAULT_PATH", Path(sys.argv.pop())), patch(
+    "utils.checkpoint.open_mysql_checkpointer", return_value=nullcontext()
+):
     with patch("utils.database.create_mysql_engine", return_value=Mock()):
         with patch("utils.milvus.MilvusClient", side_effect=ConnectionError("fixture Milvus unavailable")):
             with patch.object(sys, "argv", ["cli.py"]):
@@ -197,7 +197,7 @@ def test_history_restores_saved_checkpoint_without_dialogue_dependencies(
     from langgraph.checkpoint.memory import InMemorySaver
     from model.refund.flow import ExchangeMessage, OrderFlowNode
     from utils.checkpoint import thread_config
-    from workflows.refund import build_graph
+    from refund_graph_fixture import build_test_graph
 
     def unexpected(*_args, **_kwargs):
         pytest.fail("历史命令不得执行业务节点或启动对话依赖")
@@ -205,7 +205,7 @@ def test_history_restores_saved_checkpoint_without_dialogue_dependencies(
     session_id = "existing"
     message = ExchangeMessage(role="user", content="查一下 DEMO-1001")
     saver = InMemorySaver()
-    graph = build_graph(unexpected, unexpected, unexpected, saver, search=unexpected)
+    graph = build_test_graph(unexpected, unexpected, unexpected, saver, search=unexpected)
     graph.update_state(thread_config(session_id), {
         "trace_id": "saved-turn", "history": [message.model_dump(mode="json")], "refund_source": None,
     }, as_node=OrderFlowNode.INTENT.value)

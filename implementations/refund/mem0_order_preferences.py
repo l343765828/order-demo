@@ -50,7 +50,7 @@ def _read_current_record(row: object, consumer_id: str) -> Mem0CurrentOrderPrefe
 def open_order_preference_store(settings: AppConfig) -> Iterator["Mem0OrderPreferences"]:
 
     # region 按运行配置打开偏好存储并管理客户端和临时历史的生命周期
-    # settings 来自默认的 config/local.json 或 use_config() 选定的配置文件。
+    # settings 由 CLI 从应用配置读取，默认文件为 config/local.json。
     # order_preference_collection_prefix 与两个固定后缀分别组成候选偏好和已生效偏好的 Milvus 集合名。
     prefix = settings.order_preference_collection_prefix
     with ExitStack() as resources:
@@ -62,7 +62,6 @@ def open_order_preference_store(settings: AppConfig) -> Iterator["Mem0OrderPrefe
                     vector=settings.policy, embedding=settings.embedding, qwen=settings.qwen,
                     dimensions=OrderPreferenceLimits.EMBEDDING_DIMENSIONS, collection=f"{prefix}{suffix}",
                     history_path=folder / f"{suffix}.sqlite", extraction_prompt=MEM0_ORDER_PREFERENCE_SYSTEM,
-                    strong_reads=True,
                 ))
                 for suffix in (OrderPreferenceLimits.CANDIDATE_COLLECTION_SUFFIX, OrderPreferenceLimits.ACTIVE_COLLECTION_SUFFIX)
             ]

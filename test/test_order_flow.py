@@ -12,7 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from implementations.refund.investigation import investigate_order
 from model.refund.flow import ExchangeMessage, InvestigationStep, OrderState, OrderToolEvent, OrderTurn, PolicyStep
 from model.refund.intent import IntentDecision
-from workflows.refund import build_graph, load_refund_state, run_refund_turn
+from refund_graph_fixture import build_test_graph
+from workflows.refund import load_refund_state, run_refund_turn
 from model.orders.query import GetOrderRequest, OrderQueryResult
 from model.policy.search import PolicySearchResult
 from model.refund.status import ConversationIntent, OrderGoal, ReplanAction
@@ -54,9 +55,9 @@ def test_graph_rejects_invalid_plan_before_dispatch(plan):
     def execute(_step, _trace_id):
         pytest.fail("invalid plans must not dispatch a tool")
 
-    graph = build_graph(decide, execute, lambda *_args, **_fields: None, search=unexpected_policy_search)
+    graph = build_test_graph(decide, execute, lambda *_args, **_fields: None, search=unexpected_policy_search)
     state = graph.invoke({"history": [{"role": "user", "content": "查一下 DEMO-1001"}],
-                          "trace_id": "test", "refund_source": None})
+                          "trace_id": "test", "refund_source": None}, {"configurable": {"thread_id": "test"}})
     assert state["reply"] == "本轮未能完成订单查询，请稍后再试。"
 
 
@@ -85,10 +86,10 @@ def test_plain_order_query_finishes_without_another_model_call(result_data, acti
                               order_id=step.order_id, result=OrderQueryResult.model_validate(result_data))
 
     events = []
-    graph = build_graph(decide, investigate, lambda name, **fields: events.append((name, fields)),
+    graph = build_test_graph(decide, investigate, lambda name, **fields: events.append((name, fields)),
                         search=unexpected_policy_search)
     state = graph.invoke({"history": [{"role": "user", "content": "查一下 DEMO-1001"}],
-                          "trace_id": "test", "refund_source": None})
+                          "trace_id": "test", "refund_source": None}, {"configurable": {"thread_id": "test"}})
     assert state["reply"] == reply
     assert state["replan_decision"]["action"] == action
     assert [fields["decision"] for name, fields in events if name == "replan"] == [state["replan_decision"]]
@@ -103,7 +104,7 @@ def test_typed_graph_continues_checkpoint_without_losing_partial_updates():
         return OrderToolEvent(event_id="order-event", trace_id=trace_id, model_tool_call_id="model-call",
                               order_id=step.order_id, result=OrderQueryResult(status=OrderQueryStatus.UNAVAILABLE))
 
-    graph = build_graph(decide, investigate, lambda *_a, **_kw: None, InMemorySaver(),
+    graph = build_test_graph(decide, investigate, lambda *_a, **_kw: None, InMemorySaver(),
                         search=unexpected_policy_search)
     session = "old-conversation"
     config = {"configurable": {"thread_id": session}}
@@ -168,9 +169,9 @@ def test_status_reply_keeps_acquired_facts_when_shipping_is_missing():
         return OrderToolEvent(event_id="order-event", trace_id=trace_id, model_tool_call_id="model-call",
                               order_id=step.order_id, result=result)
 
-    graph = build_graph(decide, investigate, lambda *_a, **_kw: None, search=unexpected_policy_search)
+    graph = build_test_graph(decide, investigate, lambda *_a, **_kw: None, search=unexpected_policy_search)
     result = graph.invoke({"history": [{"role": "user", "content": "查一下 DEMO-1001"}],
-                           "trace_id": "test", "refund_source": None})
+                           "trace_id": "test", "refund_source": None}, {"configurable": {"thread_id": "test"}})
     assert result["reply"] == "订单 DEMO-1001：已支付，无模拟退款记录，实付 19900 分。"
 
 

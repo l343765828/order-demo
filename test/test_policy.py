@@ -249,22 +249,3 @@ class ResultTests(unittest.TestCase):
     def test_rejects_source_header_mismatch(self):
         source = POLICY_SOURCE.read_text(encoding='utf-8')
         with self.assertRaises(ValueError): read_policy_document(source.replace('版本：1.0', '版本：2.0'), version='1.0')
-
-class HostScopeTests(unittest.IsolatedAsyncioTestCase):
-    async def test_model_tool_cannot_override_formal_scope(self):
-        from implementations.policy.tool import make_policy_tool
-        from model.policy.search import SearchPolicyRequest, PolicySearchResult
-        from model.policy.status import PolicySearchMode
-        seen = []
-        class Bound:
-            async def call(self, args, **kwargs):
-                seen.append(args)
-                return PolicySearchResult(status=PolicySearchStatus.OK, event_id='event',
-                                          candidates=[], catalog_revision=1)
-        tool = make_policy_tool(Bound(), 'formal')
-        self.assertNotIn('mode', tool.args)
-        result = await tool.ainvoke({'query':'退款'})
-        self.assertEqual(result['status'], 'ok')
-        self.assertEqual(seen, [SearchPolicyRequest(query='退款', mode=PolicySearchMode.FORMAL)])
-        with self.assertRaises(Exception):
-            await tool.ainvoke({'query':'退款', 'mode':'consultation'})

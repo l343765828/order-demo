@@ -34,24 +34,15 @@ class PolicyBackend(PolicySearchBackend):
     # 用调用方启动时读取的设置创建 Milvus 客户端，并保存两种模型配置。
     def __init__(self, settings: AppConfig):
 
-        # region 检查是否启用政策后端
-        policy, embedding, reranker = settings.policy, settings.embedding, settings.reranker
-        if policy is None:
-
-            # region 未启用政策时拒绝创建政策后端
-            raise ValueError('配置文件缺少 policy 设置')
-            # endregion
-
-        assert embedding is not None and reranker is not None
-        # endregion
-
         # region 连接指定的 Milvus 集合并保存独立的模型设置
+        # settings.policy、settings.embedding 和 settings.reranker 来自启动时选定的 JSON 配置。
+        policy = settings.policy
         self.client = create_milvus_client(
             policy.milvus_uri, token=policy.milvus_token, timeout=PolicyLimits.MILVUS_CONNECT_TIMEOUT_SECONDS,
         )
         self.collection = policy.milvus_collection
-        self.embedding = embedding
-        self.reranker = reranker
+        self.embedding = settings.embedding
+        self.reranker = settings.reranker
         # endregion
 
     # 关闭 Milvus 连接。

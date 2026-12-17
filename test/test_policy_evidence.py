@@ -21,7 +21,7 @@ from model.refund.flow import OrderToolEvent, PolicyToolEvent
 from model.refund.intent import IntentDecision
 from model.refund.status import RefundQualification
 from model.refund.submission import RefundReceipt, RefundResult
-from workflows.refund import build_graph
+from refund_graph_fixture import build_test_graph
 
 
 def candidate(clause="RF-003", kind="policy", text="已支付且未发货"):
@@ -126,9 +126,9 @@ def test_policy_consultation_and_same_revision_formal_followup(
     def no_order(*_):
         pytest.fail("general policy question does not look up orders")
 
-    graph = build_graph(decide, no_order, lambda *_a, **_kw: None, search=search)
+    graph = build_test_graph(decide, no_order, lambda *_a, **_kw: None, search=search)
     state = graph.invoke({"history": [{"role": "user", "content": "退款多久能到账"}],
-                          "trace_id": "trace", "refund_source": None})
+                          "trace_id": "trace", "refund_source": None}, {"configurable": {"thread_id": "test"}})
     assert expected in state["reply"]
     assert [(mode, revision) for mode, revision, _ in calls] == (
         [("consultation", None)] if second is None else [("consultation", None), ("formal", 11)]
@@ -229,7 +229,7 @@ def invoke_eligibility(first, extractions, *, second=(), payment="paid", shippin
         if events is not None:
             events.append((name, data))
 
-    graph = build_graph(decide, get_order, emit, checkpointer=InMemorySaver() if resume_at else None,
+    graph = build_test_graph(decide, get_order, emit, checkpointer=InMemorySaver() if resume_at else None,
                         search=search, refund=handling, is_live=lambda trace: trace == "trace")
     turn = {"history": [{"role": "user", "content": "DEMO-1002 能退吗？ 联系信息：测试备注"}],
             "trace_id": "trace", "refund_source": None}
@@ -246,7 +246,7 @@ def invoke_eligibility(first, extractions, *, second=(), payment="paid", shippin
         assert paused["step_index"] == 1 and calls == []
         state = graph.invoke(None, config)
     else:
-        state = graph.invoke(turn)
+        state = graph.invoke(turn, {"configurable": {"thread_id": "test"}})
     assert (state.get("refund_authorization") is not None) == bool(handling)
     return state, calls
 

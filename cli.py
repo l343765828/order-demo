@@ -18,7 +18,7 @@ from implementations.refund.host import print_refund_history, run_cli
 from implementations.refund.mem0_order_preferences import open_order_preference_store
 from implementations.refund.order_preference_tasks import BackgroundOrderPreferenceScheduler
 from implementations.refund.order_preferences import OrderPreferences
-from interfaces.refund.order_preference import OrderPreferenceStorageError, OrderPreferenceStore
+from interfaces.refund.order_preference import OrderPreferenceStorageError
 from model.refund.order_preference import OrderPreferenceEvent
 from model.refund.status import HostEvent
 from utils import qwen_client
@@ -30,8 +30,7 @@ from utils.mysql import connection_config
 
 
 # 按启动参数初始化 LangGraph checkpoint 表、查询退款会话历史或运行退款对话，返回进程退出码。
-# order_preferences 由调用方按需注入。运行对话且未注入时，按应用配置打开 Mem0 偏好存储。
-def main(*, order_preferences: OrderPreferenceStore | None = None) -> int:
+def main() -> int:
 
     # region 解析命令模式与会话编号
     parser = argparse.ArgumentParser(description="演示订单查询、退款政策咨询与模拟退款。查单展示完整订单事实，并使用适用的本人答复顺序偏好。")
@@ -50,7 +49,7 @@ def main(*, order_preferences: OrderPreferenceStore | None = None) -> int:
 
     # region 读取所有启动命令共用的完整配置
     try:
-        # 默认读取 config/local.json，调用方可通过 use_config() 指定其他完整配置文件。
+        # CLI 默认读取 config/local.json。
         settings = load_config()
     except ValueError as exc:
 
@@ -94,21 +93,16 @@ def main(*, order_preferences: OrderPreferenceStore | None = None) -> int:
 
             # endregion
 
-            # region 准备对话使用的查单答复偏好存储
-            if order_preferences is None:
+            # region 按配置打开查单答复的 Mem0 偏好存储
+            try:
+                # 所选配置的 order_preference_collection_prefix 用于生成候选偏好和已生效偏好的集合名。
+                order_preferences = resources.enter_context(open_order_preference_store(settings))
+            except OrderPreferenceStorageError:
 
-                # region 未传入 order_preferences 时按配置打开 Mem0 偏好存储
-                try:
-                    # 所选配置的 order_preference_collection_prefix 用于生成候选偏好和已生效偏好的集合名。
-                    order_preferences = resources.enter_context(open_order_preference_store(settings))
-                except OrderPreferenceStorageError:
-
-                    # region Mem0 初始化失败时报告错误并退出
-                    log_event(OrderPreferenceEvent.STORE_UNAVAILABLE.value)
-                    print("查单长期偏好的 Mem0 初始化失败。", file=sys.stderr)
-                    return 1
-                    # endregion
-
+                # region Mem0 初始化失败时报告错误并退出
+                log_event(OrderPreferenceEvent.STORE_UNAVAILABLE.value)
+                print("查单长期偏好的 Mem0 初始化失败。", file=sys.stderr)
+                return 1
                 # endregion
 
             # endregion
